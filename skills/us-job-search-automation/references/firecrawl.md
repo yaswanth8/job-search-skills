@@ -17,13 +17,14 @@ Two extras for employers' own career sites. Everything else works without it, an
 
 ## 2. Company boards (only when the user picks "company boards" or names employers)
 Employers come from the user's words or `search.target_employers`, at most `search.firecrawl.max_boards` (5).
-1. Per employer: `jobs_search` with `company`, `query` (the first target title), `boards_only: true`, `include_description: true`, `posted_within_days`, `limit: 25`, `max_credits: 10`.
-2. Save each result as `S/board-<name>.json`.
-3. `firecrawl_jobs.py convert --profile PROFILE --out S/boards.json --hours H S/board-*.json`, then `vet.py --mode full S/boards.json` and `tracker.py new --run-id <id> [--save]`, `tracker.py ops`.
+1. List, per employer: `jobs_search` with `company`, `query` (the first target title), `posted_within_days`, `limit: 25`, `max_credits: 10`. Save each result as `S/board-<name>.json`. A list has **no descriptions**, even with `include_description`.
+2. `firecrawl_jobs.py shortlist --profile PROFILE --hours H --seen S/seen.txt S/board-*.json` prints at most 10 matching, unseen `urls` and `max_credits`. Empty: done.
+3. Read them: `jobs_search` with those `urls`, `include_description: true` and that `max_credits`. Save the result as `S/read.json` with every field as returned (shorten a long `description` only as `apify.md` allows).
+4. `firecrawl_jobs.py convert --profile PROFILE --out S/boards.json --hours H S/read.json`, then `vet.py --mode full S/boards.json` and `tracker.py new --run-id <id> [--save]`, `tracker.py ops`.
 These are company-site jobs: `company-sites.md` decides who applies. Without Firecrawl, use the browser flow in `employers-and-feeds.md`.
 
 ## Cost
-Credits come from the user's own Firecrawl account (free plan: 1,000 a month when this was written). Seen on 2026-12-03: three posting checks 11 credits, one company board 5. Worst case at the default caps is 110 a run (60 for checks, 5 boards at 10). Say what was spent in the report.
+Credits come from the user's own Firecrawl account (free plan: 1,000 a month when this was written). Seen on 2026-12-03: a company list 5, each posting read or checked about 5 (one 1). Caps per run: 60 for checks, 50 for lists (5 at 10), 60 for reads, so 170 at most. Say what was spent in the report.
 
 ## What it does not do
 It cannot verify LinkedIn postings, and a title search returned no LinkedIn or Dice rows in the one test, which is why it is not a search source here.

@@ -677,6 +677,18 @@ def firecrawl_checks():
     ok = len(p) == 1 and p[0]["description"] == "Java Spring Boot React" and p[0]["apply_type"] == "company_site" \
         and p[0]["apply_url"].endswith("/application") and p[0]["work_type"] == "Remote" and p[0]["source"] == "ats-ashby" and p[0]["pay"] == "$120K - $150K"
     check("board rows become company-site postings: titles, window, open and employer boards only", [] if ok else [r.stderr[-200:] or json.dumps(p)[:300]])
+    # Live 2026-12-03: a company search returns no descriptions even with include_description, so matches are read by URL
+    bare = [{k: v for k, v in x.items() if k not in ("description", "requirements")} for x in res]
+    (d / "list.json").write_text(json.dumps({"results": bare}))
+    r = run("shortlist", "--profile", prof, "--hours", "48", d / "list.json")
+    got = json.loads(r.stdout) if r.returncode == 0 else {}
+    check("shortlist picks the matching employer-board postings to read, with a credit cap",
+          [] if got.get("urls") == ["https://jobs.ashbyhq.com/acme/1"] and got.get("max_credits", 0) > 0 else [r.stdout[-200:] + r.stderr[-200:]])
+    (d / "seen.txt").write_text("https://jobs.ashbyhq.com/acme/1\n")
+    r = run("shortlist", "--profile", prof, "--hours", "48", "--seen", d / "seen.txt", d / "list.json")
+    check("shortlist does not pay to read a job already in the tracker", [] if r.returncode == 0 and json.loads(r.stdout)["urls"] == [] else [r.stdout[-200:] + r.stderr[-200:]])
+    r = run("convert", "--profile", prof, "--out", d / "p0.json", "--hours", "48", d / "list.json")
+    check("a row with no description is never vetted", [] if r.returncode == 0 and json.loads((d / "p0.json").read_text()) == [] and "no description" in r.stdout else [r.stdout[-200:] + r.stderr[-200:]])
     prof_d = load_profile(prof)
     fc = prof_d.get("search", {}).get("firecrawl", {})
     check("defaults: Firecrawl is auto with a credit cap", [] if fc.get("enabled") == "auto" and fc.get("max_credits", 0) > 0 else [str(fc)])

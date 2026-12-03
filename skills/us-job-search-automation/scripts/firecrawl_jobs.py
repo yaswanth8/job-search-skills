@@ -6,8 +6,11 @@
   firecrawl_jobs.py mark RESULT.json OPS.json ...
       edits the ops files in place: a row whose posting came back "closed" becomes Skipped. Every other answer
       (open, unverified, not_found, error) leaves the row as it was.
+  firecrawl_jobs.py shortlist --profile PROFILE [--hours N] [--seen seen.txt] BOARD.json ...
+      prints {"urls": [...], "max_credits": N}: the board postings worth reading in full (a company search
+      returns no descriptions).
   firecrawl_jobs.py convert --profile PROFILE --out postings.json [--hours N] RESULT.json ...
-      company-board results -> postings for vet.py.
+      postings read by URL -> postings for vet.py. A row with no description is left out.
 
 RESULT.json is what the jobs_search tool returned. LinkedIn, Indeed and Dice are never sent to Firecrawl: those
 portals are searched through Apify or the browser, and a block there must not be answered by another route.
@@ -22,6 +25,7 @@ from urllib.parse import urlparse
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from jobkit_core import load_profile  # noqa: E402
+from tracker import doc_id  # noqa: E402
 
 PORTALS = re.compile(r"(^|\.)(linkedin|indeed|dice)\.[a-z.]+$")
 
@@ -86,35 +90,64 @@ def hours_ago(value, now):
     return max(0, round((now - d).total_seconds() / 3600))
 
 
-def cmd_convert(a):
-    prof = load_profile(a.profile)
+def matching(files, prof, hours):
+    """Open employer-board rows whose title and age fit the profile. Returns (rows read, [(row, age)])."""
     inc = [t.lower() for t in prof.get("title_include", [])]
-    exc = [t.lower() for t in prof.get("title_exclude", {}).get("role", [])] if isinstance(prof.get("title_exclude"), dict) \
-        else [t.lower() for t in prof.get("title_exclude", [])]
-    hours = a.hours or prof.get("window_hours", 48)
+    ex = prof.get("title_exclude", [])
+    exc = [t.lower() for t in (ex.get("role", []) if isinstance(ex, dict) else ex)]
+    hours = hours or prof.get("window_hours", 48)
     now = dt.datetime.now(dt.timezone.utc)
-    out, read = [], 0
-    for f in a.results:
+    keep, read = [], 0
+    for f in files:
         for r in json.loads(Path(f).read_text()).get("results", []):
             read += 1
-            title, url = r.get("title") or "", r.get("url") or ""
+            url, t = r.get("url") or "", (r.get("title") or "").lower()
             if r.get("status") != "open" or r.get("source_type") == "aggregator" or not employer_url(url):
                 continue
-            t = title.lower()
             if (inc and not any(k in t for k in inc)) or any(re.search(rf"(?<![a-z0-9]){re.escape(k)}(?![a-z0-9])", t) for k in exc):
                 continue
             age = hours_ago(r.get("posted_at"), now)
             if age is not None and age > hours:
                 continue
-            name = re.sub(r"-(com|io)$", "", str(r.get("source", "")))
-            vendor = {"ashbyhq": "ashby", "myworkdayjobs": "workday", "firecrawl": "employer", "": "employer"}.get(name, name)
-            out.append({"id": url, "link": url, "title": title, "company": r.get("company", ""), "location": r.get("location", ""),
-                        "work_type": "Remote" if r.get("remote") else "", "employment_type": r.get("employment_type", ""),
-                        "pay": r.get("salary", ""), "age_hours": age if age is not None else 0, "apply_type": "company_site",
-                        "apply_url": r.get("apply_url") or url, "source": f"ats-{vendor}",
-                        "description": " ".join(x for x in (r.get("description"), r.get("requirements")) if x)[:6000]})
+            keep.append((r, age))
+    return read, keep
+
+
+def cmd_shortlist(a):
+    prof = load_profile(a.profile)
+    s = settings(a.profile)
+    seen = set(Path(a.seen).read_text().split()) if a.seen and Path(a.seen).exists() else set()
+    _, keep = matching(a.results, prof, a.hours)
+    keep.sort(key=lambda x: x[1] if x[1] is not None else 0)
+    urls = []
+    for r, _age in keep:
+        url = r["url"]
+        if url not in seen and doc_id(url) not in seen and url not in urls:
+            urls.append(url)
+    urls = [] if s["enabled"] is False else urls[:min(s["max_checks"], 10)]
+    print(json.dumps({"urls": urls, "max_credits": s["max_credits"]}))
+
+
+def cmd_convert(a):
+    prof = load_profile(a.profile)
+    read, keep = matching(a.results, prof, a.hours)
+    out, bare = [], 0
+    for r, age in keep:
+        title, url = r.get("title") or "", r["url"]
+        text = " ".join(x for x in (r.get("description"), r.get("requirements")) if x)
+        if not text:
+            bare += 1
+            continue
+        name = re.sub(r"-(com|io)$", "", str(r.get("source", "")))
+        vendor = {"ashbyhq": "ashby", "myworkdayjobs": "workday", "firecrawl": "employer", "": "employer"}.get(name, name)
+        out.append({"id": url, "link": url, "title": title, "company": r.get("company", ""), "location": r.get("location", ""),
+                    "work_type": "Remote" if r.get("remote") else "", "employment_type": r.get("employment_type", ""),
+                    "pay": r.get("salary", ""), "age_hours": age if age is not None else 0, "apply_type": "company_site",
+                    "apply_url": r.get("apply_url") or url, "source": f"ats-{vendor}",
+                    "description": text[:6000]})
     Path(a.out).write_text(json.dumps(out, indent=1))
-    print(f"{read} rows read, {len(out)} open employer-board jobs match the titles and window -> {a.out}")
+    print(f"{read} rows read, {len(out)} open employer-board jobs match the titles and window -> {a.out}"
+          + (f"; {bare} left out with no description (read them by URL first)" if bare else ""))
 
 
 def main():
@@ -122,9 +155,10 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("urls"); s.add_argument("ops", nargs="+"); s.add_argument("--profile"); s.add_argument("--max", type=int)
     s = sub.add_parser("mark"); s.add_argument("result"); s.add_argument("ops", nargs="+")
+    s = sub.add_parser("shortlist"); s.add_argument("--profile", required=True); s.add_argument("--hours", type=int); s.add_argument("--seen"); s.add_argument("results", nargs="+")
     s = sub.add_parser("convert"); s.add_argument("--profile", required=True); s.add_argument("--out", required=True); s.add_argument("--hours", type=int); s.add_argument("results", nargs="+")
     a = ap.parse_args()
-    {"urls": cmd_urls, "mark": cmd_mark, "convert": cmd_convert}[a.cmd](a)
+    {"urls": cmd_urls, "mark": cmd_mark, "shortlist": cmd_shortlist, "convert": cmd_convert}[a.cmd](a)
 
 
 if __name__ == "__main__":

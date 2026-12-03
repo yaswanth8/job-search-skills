@@ -4,11 +4,12 @@ Newest first. Mark a release **Requires new instructions** when its scripts depe
 
 ## 4.0.0 (2026-12-03) **Requires new instructions**
 - **Updates come from release tags, not `main`.** `bootstrap.sh` reads the `vX.Y.Z` tags and downloads only that tag; a download whose VERSION does not match its tag is refused. With no release tag, or GitHub unreachable, the installed copy runs. Releasing now needs a tag (`CONTRIBUTING.md`). Installs older than 4.0.0 still follow `main`.
-- **Firecrawl, optional** (`references/firecrawl.md`, `scripts/firecrawl_jobs.py`): a still-open check for employer-site postings (only a `closed` answer changes a row) and company job boards (Greenhouse, Lever, Ashby, Workday). Never LinkedIn, Indeed or Dice, never after a block, not in scheduled runs, a credit cap on every call. It is not a search source. Response shapes come from live calls on 2026-12-03; the full flow has not had a live run.
+- **Firecrawl, optional** (`references/firecrawl.md`, `scripts/firecrawl_jobs.py`): a still-open check for employer-site postings (only a `closed` answer changes a row) and company job boards (Greenhouse, Lever, Ashby, Workday). Never LinkedIn, Indeed or Dice, never after a block, not in scheduled runs, a credit cap on every call. It is not a search source. Response shapes and the board steps were checked with live calls on 2026-12-03; a whole job-search run with it has not been done.
 - **Fixed:** `feeds.py` ignored the profile's excluded titles (it read the words "seniority" and "role" instead).
 - New profile settings with defaults: `search.firecrawl`, `search.target_employers`.
 - `CONTRIBUTING.md` no longer says every run clones the repo.
-- 15 new checks: 249 in all.
+- Company boards take two steps (list, then read the matches by URL): a live call showed a company search returns no descriptions.
+- 18 new checks: 252 in all.
 - Still unconfirmed on a live run: Google Jobs output rows and the `--deep` LinkedIn searches.
 
 ## 3.0.3 (2026-11-24)
