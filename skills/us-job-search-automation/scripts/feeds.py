@@ -71,7 +71,8 @@ def main():
     a = ap.parse_args()
     prof = load_profile(a.profile)
     inc = [t.lower() for t in prof.get("title_include", [])]
-    exc = [t.lower() for t in prof.get("title_exclude", [])]
+    ex = prof.get("title_exclude", [])
+    exc = [t.lower() for t in (ex.get("seniority", []) + ex.get("role", []) if isinstance(ex, dict) else ex)]
     hours = a.hours or prof.get("window_hours", 48)
     now = dt.datetime.now(dt.timezone.utc)
     out, seen_n = [], 0
@@ -81,7 +82,7 @@ def main():
         for r in rows(ats, json.loads(Path(f).read_text())):
             seen_n += 1
             t = (r["title"] or "").lower()
-            if (inc and not any(k in t for k in inc)) or any(k in t for k in exc):
+            if (inc and not any(k in t for k in inc)) or any(re.search(rf"(?<![a-z0-9]){re.escape(k)}(?![a-z0-9])", t) for k in exc):
                 continue
             age = hours_ago(r["when"], now)
             if age is not None and age > hours:

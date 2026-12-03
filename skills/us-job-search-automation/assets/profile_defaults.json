@@ -293,7 +293,14 @@
     "scope": "onsite",
     "deep": false
    }
-  }
+  },
+  "firecrawl": {
+   "enabled": "auto",
+   "max_credits": 60,
+   "max_checks": 10,
+   "max_boards": 5
+  },
+  "target_employers": []
  },
  "followup_days": 7
 }

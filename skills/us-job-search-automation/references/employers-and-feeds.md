@@ -13,7 +13,7 @@ Many employers' jobs appear on their own board before the portals, and applying 
 - Lever `https://api.lever.co/v0/postings/<company>?mode=json`
 - Ashby `https://api.ashbyhq.com/posting-api/job-board/<company>?includeCompensation=true`
 
-Flow: open each feed in the browser, save its text as `<ats>--<company>.json` in the scratch folder (the shell can't reach these hosts), then `feeds.py --profile PROFILE --out postings.json *.json --hours <jobs window>`. `vet.py --mode full postings.json` decides as for any posting; they are company-site jobs, so passing ones follow `company-sites.md` (Greenhouse and Lever forms usually need no account; Workday, iCIMS and Taleo do, which stays with the user).
+With Firecrawl connected, use `firecrawl.md` (company boards) instead; it also reads Workday boards. Without it: open each feed in the browser, save its text as `<ats>--<company>.json` in the scratch folder (the shell can't reach these hosts), then `feeds.py --profile PROFILE --out postings.json *.json --hours <jobs window>`. `vet.py --mode full postings.json` decides as for any posting; they are company-site jobs, so passing ones follow `company-sites.md` (Greenhouse and Lever forms usually need no account; Workday, iCIMS and Taleo do, which stays with the user).
 
 ## Other places to look when asked
 Google Jobs (aggregates most boards), ZipRecruiter, Glassdoor, Wellfound (startups), Built In, Hacker News "Who is hiring", the Y Combinator job board, and staffing firms' own boards. Treat each like a portal: probe it, vet cards, never route around a block, one progress line.
