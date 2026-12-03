@@ -2,6 +2,16 @@
 
 Newest first. Mark a release **Requires new instructions** when its scripts depend on the new SKILL.md.
 
+## 4.0.0 (2026-12-03) **Requires new instructions**
+- **Updates come from release tags, not `main`.** `bootstrap.sh` reads the `vX.Y.Z` tags and downloads only that tag; a download whose VERSION does not match its tag is refused. With no release tag, or GitHub unreachable, the installed copy runs. Releasing now needs a tag (`CONTRIBUTING.md`). Installs older than 4.0.0 still follow `main`.
+- **Firecrawl, optional** (`references/firecrawl.md`, `scripts/firecrawl_jobs.py`): a still-open check for employer-site postings (only a `closed` answer changes a row) and company job boards (Greenhouse, Lever, Ashby, Workday). Never LinkedIn, Indeed or Dice, never after a block, not in scheduled runs, a credit cap on every call. It is not a search source. Response shapes and the board steps were checked with live calls on 2026-12-03; a whole job-search run with it has not been done.
+- **Fixed:** `feeds.py` ignored the profile's excluded titles (it read the words "seniority" and "role" instead).
+- New profile settings with defaults: `search.firecrawl`, `search.target_employers`.
+- `CONTRIBUTING.md` no longer says every run clones the repo.
+- Company boards take two steps (list, then read the matches by URL): a live call showed a company search returns no descriptions.
+- 18 new checks: 252 in all.
+- Still unconfirmed on a live run: Google Jobs output rows and the `--deep` LinkedIn searches.
+
 ## 3.0.3 (2026-11-24)
 - **Mixed installs are named, not just flagged as old.** Found on a real account: the installed skill's SKILL.md said 3.0.2 but its `VERSION` file and scripts were still 2.1.3, because only the instructions had been replaced, not the whole zip. `bootstrap.sh` compares `VERSION`, so every run downloaded the tools and showed the generic UPDATE line. It now spots a SKILL.md `Version:` line that differs from `VERSION` and prints one UPDATE line saying the install is mixed and to upload the full zip once. The run still goes on with the newest tools. 1 new check.
 - `tools/build.py --check` (and so CI) now fails when `dist/*.zip` doesn't match `skills/` file for file, including the zip's `VERSION`, so a release can't ship with a stale zip.

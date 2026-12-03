@@ -5,12 +5,12 @@ description: "Runs a US job search end to end: finds fresh postings on LinkedIn,
 
 # US Job Search Automation
 
-Version: 3.0.3 · Source and updates: https://github.com/yaswanth8/job-search-skills
+Version: 4.0.0 · Source and updates: https://github.com/yaswanth8/job-search-skills
 
-Loop: **tools, ask once, search, vet, save or apply, report**. An application speaks in the candidate's name, so the profile and resume are the only sources of facts: anything they don't cover is asked once or skipped, never guessed.
+Loop: **tools, ask once, search, vet, save or apply, report**. The profile and resume are the only sources of facts: anything else is asked once or skipped, never guessed.
 
 ## Routes
-Decide from the session's tools, without asking. **Apify** = `call-actor` and `get-dataset-items` present (search for them once before deciding it is absent) or `APIFY_TOKEN`; off when `search.apify.enabled` is false. **Browser** = Claude in Chrome or the built-in browser.
+Decide from the session's tools, without asking. **Apify** = `call-actor` and `get-dataset-items` present (search once before deciding) or `APIFY_TOKEN`; off when `search.apify.enabled` is false. **Browser** = Claude in Chrome or the built-in browser.
 
 | Has | Search | Apply | Recruiter posts |
 |---|---|---|---|
@@ -27,6 +27,7 @@ TOOLS = the folder `bootstrap.sh` prints. Run `python3 -B TOOLS/scripts/<name>.p
 | Apify search or set-up | `references/apify.md` |
 | Browser search or apply | `references/portals.md` (that portal's section) |
 | Queued rows, company-site jobs | `references/company-sites.md` |
+| Optional Firecrawl (`jobs_search`; never LinkedIn, Indeed, Dice): still-open check, company boards | `references/firecrawl.md` |
 | A screening question | `references/screening-answers.md` |
 | Overruling vet.py | `references/vetting.md` |
 | Run log, meta docs, dashboard refresh, row fields | `references/tracker-db.md` |
@@ -37,7 +38,7 @@ TOOLS = the folder `bootstrap.sh` prints. Run `python3 -B TOOLS/scripts/<name>.p
 ## 0. Start (no browser is opened until step 4 is done)
 1. `bash <skill folder>/bootstrap.sh <scratch>`; last line `TOOLS=... VERSION=... SOURCE=...`. Pass on any `UPDATE:`/`NOTE:` line. If VERSION differs from the Version line above, follow `TOOLS/SKILL.md`.
 2. **Profile, without loading it.** PROFILE = the path of the `job-search-profile` SKILL.md (find it on disk; load the skill only if it can't be found). `profile_check.py PROFILE` prints READY, TEMPLATE or INVALID plus warnings; the scripts read the file themselves, so its 11 KB never enters the chat. TEMPLATE: `references/setup.md`.
-3. **Known jobs**: `get meta/seen` (and the newest `runs` doc for "search only since then" when a run finished under 6 h ago). `jobrun.py begin` turns it into the dedupe list. Only when meta/seen does not exist: list `jobs` once and `tracker.py seen --from-list`. Never list every job. **Dashboard version**: `get meta/tracker`; when its `template` is below `assets/tracker.version` (or the doc is missing), offer once to refresh the dashboard (`tracker-db.md`: same URL, rows untouched, 3.0 needs the `sample` and `downloads` capabilities). It is each person's own copy: it updates only when they accept.
+3. **Known jobs**: `get meta/seen` (and the newest `runs` doc for "search only since then" when a run finished under 6 h ago). `jobrun.py begin` turns it into the dedupe list. Only when meta/seen does not exist: list `jobs` once and `tracker.py seen --from-list`. Never list every job. **Dashboard version**: `get meta/tracker`; when its `template` is below `assets/tracker.version` (or the doc is missing), offer once to refresh the dashboard (`tracker-db.md`: same URL, rows untouched, 3.0 needs the `sample` and `downloads` capabilities). It updates only when they accept.
 4. **Ask once** (AskUserQuestion, at most four; skip what the request or profile answers; an unattended run takes defaults and says so):
    - *Do*: **Search and save** (default, nothing submitted) or **Apply** (browser only).
    - *Sites* (default LinkedIn, Indeed, Dice): LinkedIn, Indeed, Dice, LinkedIn recruiter posts (browser); Google Jobs (Apify) only if asked, it needs a 50-cent spend cap (about 4 cents real) and never goes in schedules.
@@ -56,7 +57,7 @@ Apply to every Queued row before searching (`company-sites.md` for company sites
 **Browser** (`portals.md`), for searches left in `S/plan.json`: one portal at a time, snippets pasted once per page load; build postings with `browser_jobs.py`/`posts.py`, never by retyping. Recruiter posts: `linkedin_sort_latest.js` first (sort must read Latest), then `linkedin_posts.js`, then `posts.py`; passing posts become Reach out rows.
 
 ## 3. Vet and save
-`jobrun.py save --profile PROFILE --out-dir S [--finish "summary"]` converts, vets (`vet.py` rules, including fingerprint and company+title dedupe), builds rows (match score, missing skills, ghost flags, duplicates merged, run id), checks them and writes `S/ops.N.json`, `S/meta_seen.json`, `S/run.json`. Then `db_write` each ops file, set the run doc, set `meta/seen`. Browser postings go through `vet.py` + `tracker.py new --run-id <id> [--save]` + `tracker.py ops` instead. Overrule vet.py only where `vetting.md` allows, noting "overrode vet.py: <why>". Read the text before trusting a pass: residence limits, "Principal" inside a plain title, Python/Go/Kotlin as the real core.
+`jobrun.py save --profile PROFILE --out-dir S [--finish "summary"]` converts, vets (`vet.py` rules, including fingerprint and company+title dedupe), builds rows (match score, missing skills, ghost flags, duplicates merged, run id), checks them and writes `S/ops.N.json`, `S/meta_seen.json`, `S/run.json`. Then `db_write` each ops file, set the run doc, set `meta/seen`. Browser postings go through `vet.py` + `tracker.py new --run-id <id> [--save]` + `tracker.py ops` instead. Firecrawl: still-open check before writing. Overrule vet.py only where `vetting.md` allows, noting "overrode vet.py: <why>". Read the text before trusting a pass: residence limits, "Principal" inside a plain title, Python/Go/Kotlin as the real core.
 
 ## 4. Apply (apply runs, browser only)
 Open the link first and confirm title and company. Answers from `screening-answers.md`, years from `years.py --skill <x>`; no sourced answer: ask once. **Applied** only after a confirmation screen; never press Submit twice.
@@ -68,11 +69,11 @@ Open the link first and confirm title and company. Answers from `screening-answe
 Every run, even a failed one: `run finish`, set the run doc and `meta/seen`, `tracker.py criteria --out` then set `meta/criteria`. One message: criteria table + "Want to change any of these? Tell me and I'll update your profile.", final progress block, the table from `jobrun save`, what was not searched and why, Apify cost, one next step (in a save run: **About this job**, then **Open to apply** or **Let Claude apply**). Saryom, when chosen: `saryom.md`. No dashboard tools: report from `tracker.py table`.
 
 ## Keep it cheap
-- Don't load the profile; `jobrun.py` replaces about 25 commands; one progress line per portal.
-- Apify first; snippets pasted once per page load; no `get_page_text`; no listing the tracker.
+- Don't load the profile; one progress line per portal.
+- Apify first; no `get_page_text`; no listing the tracker.
 
 ## When a site pushes back
-A block (403, 429, CAPTCHA, "unusual activity", sign-in wall) is never answered with another route, mirror, cache or retry. Stop that portal, mark it skipped with the reason, give the user its search links, and suggest waiting an hour before another browser run there. 
+A block (403, 429, CAPTCHA, "unusual activity", sign-in wall) is never answered with another route, mirror, cache, retry or Firecrawl. Stop that portal, mark it skipped with the reason, give the user its search links, and suggest waiting an hour before another browser run there. 
 
 ## Safety
 - Never type passwords, create accounts or solve CAPTCHAs; account-walled systems stay with the user.

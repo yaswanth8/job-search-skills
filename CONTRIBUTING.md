@@ -5,4 +5,7 @@
 3. Make the change; the self-test must pass. An expectation that changes on purpose gets a note saying since which version and why.
 4. Raise the version in two places: `skills/us-job-search-automation/VERSION` and the `Version:` line in its `SKILL.md`. Dashboard changes also raise `assets/tracker.version`.
 5. Add a `CHANGELOG.md` entry.
-6. Run `python3 tools/build.py` (self-test, version check, zips), then commit and push. Every user's next run picks it up: the installed skill clones the repo each run.
+6. Run `python3 tools/build.py` (self-test, version check, zips), then commit, push and merge to `main`.
+7. **Release:** tag the merged commit `vX.Y.Z`, matching `VERSION`, and push the tag (`git tag vX.Y.Z && git push origin vX.Y.Z`, or publish a GitHub release with that tag). Installs download only tagged releases, so nothing reaches users until this step. Never move or reuse a tag; a tag ruleset in the repo settings can enforce that.
+
+Installs older than 4.0.0 still follow `main`, so anything merged reaches them at once.

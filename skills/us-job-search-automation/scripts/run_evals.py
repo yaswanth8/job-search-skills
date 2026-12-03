@@ -166,6 +166,13 @@ def employer_feed_checks():
     p = json.loads((d / "p.json").read_text()) if r.returncode == 0 else []
     ok = len(p) == 1 and p[0]["description"] == "Java Spring" and p[0]["apply_type"] == "company_site" and p[0]["id"] == "greenhouse-acme-1"
     out.append(("feeds greenhouse", "title filter, age filter and HTML cleaning", [] if ok else [r.stderr or str(p)]))
+    now_s = dt.datetime.now(dt.timezone.utc).isoformat()
+    (d / "greenhouse--beta.json").write_text(json.dumps({"jobs": [
+        {"id": 4, "title": "Principal Java Developer", "location": {"name": "Remote"}, "absolute_url": "https://x/4", "updated_at": now_s},
+        {"id": 5, "title": "Java Developer, Role Platform", "location": {"name": "Remote"}, "absolute_url": "https://x/5", "updated_at": now_s}]}))
+    r = run(HERE / "feeds.py", "--profile", prof, d / "greenhouse--beta.json", "--out", d / "p2.json")
+    p2 = [x["id"] for x in json.loads((d / "p2.json").read_text())] if r.returncode == 0 else [r.stderr]
+    out.append(("feeds title exclusions", "4.0.0: the profile's excluded titles apply, not the words 'seniority' and 'role'", [] if p2 == ["greenhouse-beta-5"] else [str(p2)]))
     prof_d = load_profile(prof)
     t = tracker.criteria_table(prof_d, tracker.new_run("save", 24, 12, ["LinkedIn", "Greenhouse"]))
     need = ["| Mode | Search and save", "| Portals | LinkedIn, Greenhouse |", "| Job postings from the last | 24 hours |", "Pay floors (minimums)"]
@@ -596,9 +603,13 @@ def token_checks():
         last = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else r.stderr[-200:]
         check("GitHub unreachable: bootstrap.sh falls back to the installed copy instead of stopping",
               [] if r.returncode == 0 and "SOURCE=bundled" in last and f"TOOLS={HERE.parent}" in last else [last], last[-40:])
-        (d / "latest_v").write_text((HERE.parent / "VERSION").read_text())
+        # 4.0.0: "latest" is the newest release tag, so the check reads a local tagged repo instead of a VERSION URL
+        tagged = d / "tagged"
+        subprocess.run(["git", "init", "-q", str(tagged)], check=True)
+        subprocess.run(["git", "-C", str(tagged), "-c", "user.name=t", "-c", "user.email=t@t.test", "-c", "commit.gpgsign=false", "commit", "-qm", "r", "--allow-empty"], check=True)
+        subprocess.run(["git", "-C", str(tagged), "-c", "tag.gpgsign=false", "tag", "v" + (HERE.parent / "VERSION").read_text().strip()], check=True)
         r = subprocess.run(["bash", str(HERE.parent / "bootstrap.sh"), str(d / "boot2")], capture_output=True, text=True,
-                           env=dict(env, JSS_VERSION_URL=f"file://{d / 'latest_v'}"), timeout=120)
+                           env=dict(env, JSS_REPO_URL=str(tagged)), timeout=120)
         last = r.stdout.strip().splitlines()[-1] if r.stdout.strip() else r.stderr[-200:]
         check("installed copy already the latest: bootstrap.sh downloads nothing and uses it",
               [] if r.returncode == 0 and "SOURCE=installed" in last and not (d / "boot2" / "jss").exists() else [last], last[-40:])
@@ -614,6 +625,128 @@ def token_checks():
         check("SKILL.md replaced on its own: bootstrap.sh says the install is mixed, once, and still runs",
               [] if r.returncode == 0 and len(upd) == 1 and "mixed" in upd[0] and "2.1.3" in upd[0] and "SOURCE=bundled" in lines[-1]
               else [r.stdout[-300:]], (upd or ["no UPDATE"])[0][:60])
+    return out
+
+
+def firecrawl_checks():
+    """4.0: Firecrawl is an optional extra for employer sites only. Response shapes are from live calls on 2026-12-03."""
+    import subprocess
+    out, d = [], Path(tempfile.mkdtemp())
+    prof = str(HERE.parent / "evals" / "fixture_profile.json")
+
+    def check(name, problems, got=""):
+        out.append({"suite": "firecrawl", "id": name, "passed": not problems, "got": got, "why": "", "problems": problems, "note": "4.0.0"})
+
+    def run(*args):
+        return subprocess.run([sys.executable, "-B", str(HERE / "firecrawl_jobs.py"), *map(str, args)], capture_output=True, text=True)
+
+    def row(i, url, **kw):
+        data = dict({"id": i, "status": "Review", "reviewReason": "company-site", "applyUrl": url, "link": url, "notes": "", "score": 50}, **kw)
+        return {"op": "set", "path": "jobs/" + i, "data": data}
+    gh, wd = "https://job-boards.greenhouse.io/acme/jobs/1", "https://acme.wd1.myworkdayjobs.com/x/job/J1"
+    ops = [row("a", gh, score=90), row("b", wd, score=70),
+           row("c", "https://www.linkedin.com/jobs/view/1/"), row("d", "https://www.indeed.com/viewjob?jk=1"),
+           row("e", "https://www.dice.com/job-detail/1"), row("f", "https://boards.greenhouse.io/acme/jobs/6", status="Skipped"),
+           row("g", "https://uk.indeed.com/viewjob?jk=2")]
+    (d / "ops.1.json").write_text(json.dumps(ops))
+    r = run("urls", d / "ops.1.json")
+    got = json.loads(r.stdout) if r.returncode == 0 else {}
+    check("liveness checks go to employer sites only, best score first, never to LinkedIn, Indeed or Dice",
+          [] if got.get("urls") == [gh, wd] and got.get("max_credits", 0) > 0 else [r.stdout[-200:] + r.stderr[-200:]])
+    r = run("urls", d / "ops.1.json", "--max", "1")
+    check("--max caps the check", [] if r.returncode == 0 and json.loads(r.stdout)["urls"] == [gh] else [r.stderr[-200:]])
+    for status, closes in (("closed", True), ("unverified", False), ("error", False), ("not_found", False), ("open", False)):
+        (d / "o.json").write_text(json.dumps(ops))
+        (d / "live.json").write_text(json.dumps({"results": [{"status": status, "url": gh, "checked_at": "2026-12-03T18:13:53Z"}]}))
+        r = run("mark", d / "live.json", d / "o.json")
+        a = json.loads((d / "o.json").read_text())[0]["data"] if r.returncode == 0 else {}
+        want = ("Skipped", "Stale / duplicate", "") if closes else ("Review", None, "company-site")
+        have = (a.get("status"), a.get("category"), a.get("reviewReason"))
+        check(f"a posting reported {status} " + ("is skipped as closed" if closes else "stays as it was"), [] if have == want else [f"{have} {r.stderr[-200:]}"])
+    now = dt.datetime.now(dt.timezone.utc).isoformat()
+    base = {"status": "open", "source": "ashbyhq-com", "source_type": "employer_board", "company": "Acme", "location": "Remote (US)",
+            "remote": True, "employment_type": "FullTime", "posted_at": now, "salary": "$120K - $150K", "description": "Java Spring Boot", "requirements": "React"}
+    res = [dict(base, title="Senior Java Developer", url="https://jobs.ashbyhq.com/acme/1", apply_url="https://jobs.ashbyhq.com/acme/1/application"),
+           dict(base, title="Designer", url="https://jobs.ashbyhq.com/acme/2"),
+           dict(base, title="Java Developer", url="https://jobs.ashbyhq.com/acme/3", posted_at="2020-01-01"),
+           dict(base, title="Java Developer", url="https://jobs.ashbyhq.com/acme/4", status="closed"),
+           dict(base, title="Java Developer", url="https://www.indeed.com/viewjob?jk=5", source_type="aggregator")]
+    (d / "board.json").write_text(json.dumps({"results": res}))
+    r = run("convert", "--profile", prof, "--out", d / "p.json", "--hours", "48", d / "board.json")
+    p = json.loads((d / "p.json").read_text()) if r.returncode == 0 else []
+    ok = len(p) == 1 and p[0]["description"] == "Java Spring Boot React" and p[0]["apply_type"] == "company_site" \
+        and p[0]["apply_url"].endswith("/application") and p[0]["work_type"] == "Remote" and p[0]["source"] == "ats-ashby" and p[0]["pay"] == "$120K - $150K"
+    check("board rows become company-site postings: titles, window, open and employer boards only", [] if ok else [r.stderr[-200:] or json.dumps(p)[:300]])
+    # Live 2026-12-03: a company search returns no descriptions even with include_description, so matches are read by URL
+    bare = [{k: v for k, v in x.items() if k not in ("description", "requirements")} for x in res]
+    (d / "list.json").write_text(json.dumps({"results": bare}))
+    r = run("shortlist", "--profile", prof, "--hours", "48", d / "list.json")
+    got = json.loads(r.stdout) if r.returncode == 0 else {}
+    check("shortlist picks the matching employer-board postings to read, with a credit cap",
+          [] if got.get("urls") == ["https://jobs.ashbyhq.com/acme/1"] and got.get("max_credits", 0) > 0 else [r.stdout[-200:] + r.stderr[-200:]])
+    (d / "seen.txt").write_text("https://jobs.ashbyhq.com/acme/1\n")
+    r = run("shortlist", "--profile", prof, "--hours", "48", "--seen", d / "seen.txt", d / "list.json")
+    check("shortlist does not pay to read a job already in the tracker", [] if r.returncode == 0 and json.loads(r.stdout)["urls"] == [] else [r.stdout[-200:] + r.stderr[-200:]])
+    r = run("convert", "--profile", prof, "--out", d / "p0.json", "--hours", "48", d / "list.json")
+    check("a row with no description is never vetted", [] if r.returncode == 0 and json.loads((d / "p0.json").read_text()) == [] and "no description" in r.stdout else [r.stdout[-200:] + r.stderr[-200:]])
+    prof_d = load_profile(prof)
+    fc = prof_d.get("search", {}).get("firecrawl", {})
+    check("defaults: Firecrawl is auto with a credit cap", [] if fc.get("enabled") == "auto" and fc.get("max_credits", 0) > 0 else [str(fc)])
+    (d / "off.json").write_text(json.dumps(dict(json.loads(Path(prof).read_text()), search=dict(prof_d["search"], firecrawl={"enabled": False}))))
+    r = run("urls", d / "ops.1.json", "--profile", d / "off.json")
+    check("search.firecrawl.enabled false switches it off", [] if r.returncode == 0 and json.loads(r.stdout)["urls"] == [] else [r.stdout[-200:] + r.stderr[-200:]])
+    return out
+
+
+def release_checks():
+    """4.0: installs download tagged releases, never the tip of main."""
+    import shutil
+    import subprocess
+    out = []
+
+    def check(name, problems, got=""):
+        out.append({"suite": "release", "id": name, "passed": not problems, "got": got, "why": "", "problems": problems, "note": "4.0.0"})
+    with tempfile.TemporaryDirectory() as d:
+        d = Path(d)
+        repo = d / "repo"
+        sub = repo / "skills" / "us-job-search-automation"
+        shutil.copytree(HERE.parent, sub, ignore=shutil.ignore_patterns("evals", "__pycache__"))
+        env = dict(os.environ, JSS_REPO_URL=str(repo), GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull,
+                   GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@t.test", GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@t.test")
+
+        def git(*a):
+            subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True, env=env)
+
+        def release(version, tag=None, marker=""):
+            (sub / "VERSION").write_text(version + "\n")
+            (sub / "marker").write_text(marker)
+            git("add", "-A")
+            git("commit", "-qm", version + marker, "--allow-empty")
+            if tag:
+                git("tag", tag)
+
+        def boot(n):
+            r = subprocess.run(["bash", str(HERE.parent / "bootstrap.sh"), str(d / n)], capture_output=True, text=True, env=env, timeout=300)
+            return r, (r.stdout.strip().splitlines() or [r.stderr[-200:]])[-1]
+        mine = (HERE.parent / "VERSION").read_text().strip()
+        git("init", "-q", "-b", "main")
+        release(mine)
+        r, last = boot("b0")
+        check("no release tags yet: the installed copy runs, nothing downloaded",
+              [] if r.returncode == 0 and "SOURCE=bundled" in last and not (d / "b0" / "jss").exists() else [r.stdout[-300:]])
+        git("tag", "v" + mine)
+        release("99.0.0", marker="untagged")
+        r, last = boot("b1")
+        check("untagged commits on main are never downloaded", [] if "SOURCE=installed" in last and f"VERSION={mine}" in last else [r.stdout[-300:]])
+        release("98.0.0", tag="v98.0.0", marker="released")
+        release("99.0.0", marker="later")
+        r, last = boot("b2")
+        got = d / "b2" / "jss" / "skills" / "us-job-search-automation" / "marker"
+        check("a newer tag downloads exactly that release, with one UPDATE line",
+              [] if "VERSION=98.0.0" in last and got.exists() and got.read_text() == "released" and r.stdout.count("UPDATE:") == 1 else [r.stdout[-300:]])
+        release("1.0.0", tag="v100.0.0")
+        r, last = boot("b3")
+        check("a tag whose VERSION does not match is refused", [] if r.returncode == 0 and "SOURCE=bundled" in last else [r.stdout[-300:]])
     return out
 
 
@@ -716,7 +849,7 @@ def main():
 
     from evals_v3 import v3_checks  # noqa: E402
 
-    results += progress_checks() + saryom_checks() + apify_checks() + token_checks() + v3_checks() + [
+    results += progress_checks() + saryom_checks() + apify_checks() + token_checks() + v3_checks() + firecrawl_checks() + release_checks() + [
         {"suite": "employers", "id": i, "passed": not pr, "got": "", "why": w, "problems": pr, "note": ""} for i, w, pr in employer_feed_checks()] + [
         {"suite": "backtest", "id": i, "passed": not pr, "got": "", "why": w, "problems": pr, "note": ""} for i, w, pr in backtest_checks()]
 

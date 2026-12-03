@@ -5,7 +5,7 @@ description: "Personal job-search profile: resume facts, work authorization, tar
 
 # Job Search Profile: <Your name>
 
-Template 3.0 (for `us-job-search-automation` 3.x). A profile saved from an older template keeps working: new settings take their defaults until you set them.
+Template 3.0 (for `us-job-search-automation` 3.x and 4.x). A profile saved from an older template keeps working: new settings take their defaults until you set them.
 
 The single source of candidate data for `us-job-search-automation`. Every fact that goes on an application comes from here or from the resume, so a gap becomes a question or a skipped job, never a guess.
 
@@ -43,6 +43,8 @@ The JSON `search` block drives each run's searches:
 - `linkedin_geo_ids`: LinkedIn's location ids keyed by state code. Claude looks up your states on the first run.
 - `include_company_site`: true to also list LinkedIn jobs that apply on company sites.
 - `browser_by_portal`: which browser Claude uses for each portal, saved after the first run that asks.
+- `target_employers`: companies whose own job boards to check when Firecrawl is connected.
+- `firecrawl`: optional; `"enabled": "auto"` uses it when connected, `false` switches it off.
 - `apify`: `"enabled": "auto"` uses Apify whenever the chat can reach it; `false` switches it off. `max_per_portal` (default 25, at most 100) is how many jobs each portal returns per run. Never put an Apify token in this file.
 
 ## Years of experience
@@ -98,7 +100,7 @@ The `stack` section is set up for a Java developer. For another language, change
   "missing": ["golang", "camunda", "jbpm", "bpm", "informatica", "ibm ace", "iib", "itx", "jsf", "primefaces", "intapp", "boomi", "langgraph", "langchain", "llm", "llms", "rag", "generative ai", "genai", "agentic", "spark", "pyspark", "data engineering", "airflow", "snowflake", "databricks", ".net", "c#", "salesforce", "apex", "identity-proofing", "identity proofing", "nist 800-63", "data architecture", "data modeling", "data pipelines"],
   "missing_regex_cs": ["~Go~(?! (to|through|live|ahead|beyond|above|back|out|over|forward)~)"]
  },
- "search": {"titles": ["<Role title 1, e.g. Java Full Stack Developer>", "<Role title 2>", "<Role title 3>"], "post_queries": ["<keywords for recruiter posts, e.g. Java AND (C2C OR W2 OR contract) AND (hiring OR requirement)>"], "linkedin_geo_ids": {"US": "103644278"}, "post_window_hours": 12, "include_company_site": false, "max_open_per_search": 12, "browser_by_portal": {}, "apify": {"enabled": "auto", "max_per_portal": 25}},
+ "search": {"titles": ["<Role title 1, e.g. Java Full Stack Developer>", "<Role title 2>", "<Role title 3>"], "post_queries": ["<keywords for recruiter posts, e.g. Java AND (C2C OR W2 OR contract) AND (hiring OR requirement)>"], "linkedin_geo_ids": {"US": "103644278"}, "post_window_hours": 12, "include_company_site": false, "max_open_per_search": 12, "browser_by_portal": {}, "apify": {"enabled": "auto", "max_per_portal": 25}, "target_employers": [], "firecrawl": {"enabled": "auto", "max_credits": 60, "max_checks": 10, "max_boards": 5}},
  "domains_have": ["<industries you have worked in, e.g. banking>"],
  "industries": ["entertainment", "legal", "law firm", "retail", "healthcare", "health care", "insurance", "government", "public sector", "media", "gaming", "pharma", "pharmaceutical", "energy", "utilities", "e-commerce", "ecommerce", "hospitality", "education", "manufacturing", "logistics", "aviation", "defense"],
  "barrier_patterns": ["desired (hourly )?(compensation|rate|salary|pay)", "hours per week", "create an account", "identity verification", "video (introduction|interview) required", "coding (assessment|test) required before"],

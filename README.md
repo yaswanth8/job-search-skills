@@ -1,5 +1,7 @@
 # job-search-skills
 
+**4.0:** installs update only from tagged releases, and an optional [Firecrawl](https://firecrawl.dev) connection checks that employer-site postings are still open and reads company job boards (never LinkedIn, Indeed or Dice). See CHANGELOG.md.
+
 **3.0:** dashboard Resume tailor, Last run / Latest filters, Schedule (12h / 24h), match scores, Google Jobs, smarter dedupe, and about 60% fewer instruction tokens per run. See CHANGELOG.md.
 
 Two Claude skills that run a US job search for you. Claude finds fresh postings on LinkedIn, Indeed and Dice, vets each one against your profile (work authorization, location, pay, seniority, stack), then either saves the good ones for you or applies through Easy Apply and similar one-page forms, your choice each run. It keeps a live tracker dashboard that shows each run's progress and each job's details, and can send your applications to your board on Saryom.
@@ -10,7 +12,7 @@ Two Claude skills that run a US job search for you. Claude finds fresh postings 
 
 | Skill | What it is | Updates |
 |---|---|---|
-| `skills/us-job-search-automation` | The workflow, plus scripts, Apify calls, browser snippets, reference guides, tests and an empty tracker | Each run checks this repo's version first (a few bytes). Already the latest: it runs your installed copy, nothing downloaded. Newer here: that run downloads and uses it, and tells you once to reinstall the zip. GitHub unreachable: it runs your installed copy. |
+| `skills/us-job-search-automation` | The workflow, plus scripts, Apify calls, browser snippets, reference guides, tests and an empty tracker | Each run checks this repo's release tags first (a few bytes). Already the latest: it runs your installed copy, nothing downloaded. Newer release: that run downloads and uses it, and tells you once to reinstall the zip. GitHub unreachable: it runs your installed copy. |
 | `skills/job-search-profile` | A blank profile: contact details, visa status, targets, locations, pay floors, form answers | Never updated from here; it's yours |
 
 Nothing personal lives in this repo. Your profile and your tracker stay in your own Claude account.
@@ -34,7 +36,7 @@ Four pictures: what talks to what, how every run starts, and the two paths a run
 ```mermaid
 flowchart LR
     you(["<b>You</b><br/>in a Claude chat"]) -->|"Run my job search"| skill["<b>us-job-search-automation</b><br/>SKILL.md · scripts/ · js/ · references/<br/><i>installed in your Claude account</i>"]
-    skill -->|"version check;<br/>download only when newer"| repo[("<b>GitHub</b><br/>job-search-skills")]
+    skill -->|"release tag check;<br/>download only when newer"| repo[("<b>GitHub</b><br/>job-search-skills")]
     skill -->|reads| profile["<b>job-search-profile</b><br/>your facts, targets,<br/>pay floors, answers"]
     skill -->|"search calls"| apify["<b>Apify connector</b><br/>your own free account"]
     skill -->|"pages, snippets,<br/>Easy Apply forms"| browser["<b>Browser</b><br/>Claude in Chrome<br/>or the built-in one"]
@@ -50,9 +52,9 @@ Nothing opens in a browser until this is done, and every question is asked once,
 
 ```mermaid
 flowchart TD
-    start(["Run my job search"]) --> boot{"bootstrap.sh:<br/>installed version = GitHub version?"}
+    start(["Run my job search"]) --> boot{"bootstrap.sh:<br/>installed version = latest release tag?"}
     boot -->|"same"| inst["use the installed copy<br/>(nothing downloaded)"]
-    boot -->|"GitHub newer"| dl["download it for this run<br/>+ one UPDATE line"]
+    boot -->|"newer release"| dl["download it for this run<br/>+ one UPDATE line"]
     boot -->|"GitHub unreachable"| inst
     inst --> prof["load job-search-profile"]
     dl --> prof
@@ -141,7 +143,7 @@ What it never does, in any mode: type passwords, create accounts, solve CAPTCHAs
 
 ### Updating
 
-You don't have to: every run uses the newest version whenever GitHub is reachable. When your installed copy is behind, the run says so once (`UPDATE: the installed skill is X and the latest is Y`). To catch up, download [`dist/us-job-search-automation.zip`](dist/us-job-search-automation.zip) again and upload it in Customize > Skills, replacing the old one; later runs then start without a download and also work when GitHub is blocked. Your profile skill is never replaced, so your details stay.
+You don't have to: every run uses the newest release whenever GitHub is reachable. When your installed copy is behind, the run says so once (`UPDATE: the installed skill is X and the latest is Y`). To catch up, download [`dist/us-job-search-automation.zip`](dist/us-job-search-automation.zip) again and upload it in Customize > Skills, replacing the old one; later runs then start without a download and also work when GitHub is blocked. Your profile skill is never replaced, so your details stay.
 
 Always upload the **whole zip**. Pasting or editing only the instructions (SKILL.md) leaves the old scripts and `VERSION` file behind, and every run then says `UPDATE: the installed skill is mixed` until the full zip is uploaded.
 
