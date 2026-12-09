@@ -46,7 +46,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from jobkit_core import CATEGORIES, STATES, classify_ats, job_key, load_profile, pay_from_text  # noqa: E402
+from jobkit_core import CATEGORIES, STATES, classify_ats, clean_pay, job_key, load_profile, pay_from_text  # noqa: E402
 from jobkit_extra import desc_fingerprint, find_duplicates, followups as _followups  # noqa: E402
 
 STATUSES = ["New", "Review", "Queued", "Applied", "Skipped", "Declined"]
@@ -115,7 +115,7 @@ def cmd_new(a):
             "id": doc_id(link), "company": p.get("company", "") or "Not stated", "vendor": p.get("vendor", ""), "role": p.get("title", "") or "Role not stated in post",
             "where": " · ".join(x for x in [p.get("location", ""), p.get("work_type", "") if p.get("work_type", "").lower().replace("-", "") not in p.get("location", "").lower().replace("-", "") else ""] if x),
             "workType": p.get("work_type", ""), "type": p.get("employment_type") or d.get("engagement") or "Not stated",
-            "pay": p.get("pay") or pay_from_text(p.get("description", "")) or "Not listed", "source": normalize_source(p.get("source", ""), p.get("apply_type", "")), "fit": d.get("fit") or "",
+            "pay": clean_pay(p.get("pay") or pay_from_text(p.get("description", ""))) or "Not listed", "source": normalize_source(p.get("source", ""), p.get("apply_type", "")), "fit": d.get("fit") or "",
             "spons": d.get("sponsorship", "Needs Confirmation"), "status": status,
             "reviewReason": {"needs_call": "needs-call", "review": "company-site", "contact": "contact", "apply": "ready" if a.save else ""}.get(d["action"], ""),
             "contactName": poster.get("name", ""), "contactTitle": poster.get("title", ""),
@@ -215,11 +215,20 @@ def cmd_ops(a):
         if "_version" in doc:
             op["ifVersion"] = doc["_version"]
         ops.append(op)
-    out = []
-    for n, i in enumerate(range(0, len(ops), 50), 1):
+    out, chunks, cur, size = [], [], [], 0
+    for op in ops:   # a db_write carries what a person can read back: at most 50 ops and about 12 KB
+        n_ = len(json.dumps(op, ensure_ascii=False, separators=(",", ":")))
+        if cur and (len(cur) >= 50 or size + n_ > 12000):
+            chunks.append(cur)
+            cur, size = [], 0
+        cur.append(op)
+        size += n_
+    if cur:
+        chunks.append(cur)
+    for n, chunk in enumerate(chunks, 1):
         f = Path(f"{a.out}.{n}.json")
-        f.write_text(json.dumps(ops[i:i + 50], ensure_ascii=False, separators=(",", ":")))
-        out.append(f"{f}: {len(ops[i:i + 50])} ops, {f.stat().st_size // 1024} KB")
+        f.write_text(json.dumps(chunk, ensure_ascii=False, separators=(",", ":")))
+        out.append(f"{f}: {len(chunk)} ops, {f.stat().st_size // 1024} KB")
     print("\n".join(out) or "nothing to write")
     if left_out:
         print(f"left out {len(left_out)} already in the tracker: {', '.join(left_out[:10])}{' ...' if len(left_out) > 10 else ''}")

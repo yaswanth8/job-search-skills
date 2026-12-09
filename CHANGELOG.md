@@ -2,6 +2,16 @@
 
 Newest first. Mark a release **Requires new instructions** when its scripts depend on the new SKILL.md.
 
+## 4.0.1 (2026-12-09)
+Back-test of the Dec 9 "search and save, last 24 hours" run (49 postings, 22 to review): every miss became a check.
+- **Fixed: a transfer holder was skipped for "will not sponsor ... H-1B CAP".** That wording bans new petitions, not transfers, so it is a flag now (and "visa transfers" counts as a sponsorship match). A plain "will not sponsor" still skips.
+- **Fixed: "identity verification" in an offer-stage background-check paragraph skipped the job as an application barrier.** Pre-employment and background-screening sentences are ignored by the barrier check; an identity check at application time still skips.
+- **Fixed: bad pay.** A revenue figure ("$20.4 billion") is no longer read as pay, and a yearly range LinkedIn labels per hour ($96,300/hr) shows per year.
+- **Fixed: Dice "Third Party" roles that say W2 only were labelled C2C.**
+- `tracker.py ops` splits files at about 12 KB as well as 50 ops, so each `db_write` is a size you can handle.
+- `jobrun.py begin --help` lists the plan options SKILL.md uses; `tracker-db.md` says how to keep `meta/seen` whole (a partial copy makes old ids look new and the write fails with `version_mismatch`).
+- 10 new checks: 262 in all.
+
 ## 4.0.0 (2026-12-03) **Requires new instructions**
 - **Updates come from release tags, not `main`.** `bootstrap.sh` reads the `vX.Y.Z` tags and downloads only that tag; a download whose VERSION does not match its tag is refused. With no release tag, or GitHub unreachable, the installed copy runs. Releasing now needs a tag (`CONTRIBUTING.md`). Installs older than 4.0.0 still follow `main`.
 - **Firecrawl, optional** (`references/firecrawl.md`, `scripts/firecrawl_jobs.py`): a still-open check for employer-site postings (only a `closed` answer changes a row) and company job boards (Greenhouse, Lever, Ashby, Workday). Never LinkedIn, Indeed or Dice, never after a block, not in scheduled runs, a credit cap on every call. It is not a search source. Response shapes and the board steps were checked with live calls on 2026-12-03; a whole job-search run with it has not been done.

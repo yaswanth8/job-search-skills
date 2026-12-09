@@ -21,6 +21,7 @@ import io
 import json
 import re
 import os
+import subprocess
 import sys
 import tempfile
 import threading
@@ -231,6 +232,25 @@ def backtest_checks():
     # a recruiter post asking for a passport number is flagged
     pp = vet(parse_post({"author": "R", "age": "2h", "text": "Hiring: Java Full Stack Developer\nLocation: Remote\nC2C. Java, Spring Boot, React, AWS. Passport Number Required for Verification. Send resume to r@x.com"}), fx, "post")
     out.append(("passport-ask", "a post asking for a passport number is flagged, not followed", [] if any("ID" in f for f in pp["flags"]) else [f"{pp['action']} {pp['flags']}"]))
+    # Dec 9 2026 run: pay read from revenue text, hourly label on a yearly range, Dice W2-only labelled C2C, ops size
+    from jobkit_core import clean_pay, pay_from_text as pft
+    out.append(("pay-not-revenue", "a company revenue figure ($20.4 billion) is not pay", [] if pft("2023 revenues of $20.4 billion, a Fortune 500 company") == "" else [pft("2023 revenues of $20.4 billion")]))
+    out.append(("pay-label-fix", "a yearly range LinkedIn labels per hour shows as per year", [] if clean_pay("$96,300.00/hr - $137,600.00/hr") == "$96,300.00/yr - $137,600.00/yr" and clean_pay("$65/hr - $75/hr") == "$65/hr - $75/hr" else [clean_pay("$96,300.00/hr - $137,600.00/hr")]))
+    import apify_jobs
+    dice = {"jobId": "w2only", "jobUrl": "https://www.dice.com/job-detail/w2only", "title": "Java Full Stack Developer", "company": "DivIHN", "location": "Remote", "postedDate": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "employmentTypes": ["Third Party", "Contract"], "workplaceTypes": ["Remote"], "isRemote": True, "isExpired": False, "easyApply": True,
+            "description": "Duration: 6 Months. Only W2 candidates are eligible for this position. Third-party or C2C candidates will not be considered. Java, Spring Boot, REST."}
+    posts, _ = apify_jobs.convert_items([dice])
+    got_type = posts[0].get("employment_type") if posts else "no posting"
+    out.append(("dice-w2-only", "a Dice 'Third Party' posting that says W2 only is labelled W2", [] if got_type == "W2" else [str(got_type)]))
+    hp = subprocess.run([sys.executable, "-B", str(HERE / "jobrun.py"), "begin", "--help"], capture_output=True, text=True).stdout
+    out.append(("begin-help-lists-plan-options", "jobrun begin --help names --hours, --mode, --portals and --apify", [] if all(x in hp for x in ("--hours", "--mode", "--portals", "--apify")) else ["missing"]))
+    docs = [{"op": "set", "path": f"jobs/x{i}", "data": {"company": "A", "desc": "x" * 3000}} for i in range(12)]
+    (d / "big.json").write_text(json.dumps([dict(dd["data"], id=f"x{i}", role="r", link=f"https://www.dice.com/job-detail/x{i}", status="Review", source="Dice", spons="Needs Confirmation", reviewReason="ready", fit="High") for i, dd in enumerate(docs)]))
+    r = run(HERE / "tracker.py", "ops", d / "big.json", "--out", d / "bigops")
+    files = sorted((d).glob("bigops*.json"))
+    sizes = [f.stat().st_size for f in files]
+    out.append(("ops-chunked-by-size", "ops files stay under about 14 KB so each db_write is a sane size", [] if files and max(sizes) < 15000 else [f"{len(files)} files, sizes {sizes}"]))
     return out
 
 

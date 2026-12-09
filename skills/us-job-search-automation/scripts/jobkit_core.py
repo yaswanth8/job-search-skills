@@ -143,10 +143,22 @@ def pay_from_text(text: str) -> str:
     """The first pay figure written in a posting ("Salary Range- $90,000-$110,000 a year"), or ''. For rows whose card had none."""
     for m in re.finditer(r"\$\s?\d[\d,]*(?:\.\d+)?\s?[kK]?(?:\s*/\s*(?:hr|hour|yr|year))?(?:\s*(?:USD)?\s*(?:-|\u2013|\u2014|to)\s*\$?\s?\d[\d,]*(?:\.\d+)?\s?[kK]?)?(?:\s*(?:/\s*(?:hr|hour|yr|year)|an hour|per hour|a year|per year|annually|/hour))?", text or ""):
         s = m.group(0).strip()
+        if re.match(r"\s*(?:million|billion|trillion|mm|bn|[mb]\b)", (text or "")[m.end():], re.I):   # "$20.4 billion" is revenue, not pay
+            continue
         p = parse_pay(s)
         if p and ((p["unit"] == "hour" and 20 <= p["high"] <= 400) or (p["unit"] == "year" and 30000 <= p["high"] <= 900000)):
             return s
     return ""
+
+
+def clean_pay(text: str) -> str:
+    """A pay label as shown on a row. LinkedIn sometimes writes a yearly range per hour ($96,300.00/hr - $137,600.00/hr): fix the unit."""
+    if not text or not re.search(r"/\s*h(ou)?r|per hour|an hour", text, re.I):
+        return text
+    nums = [float(x.replace(",", "")) for x in re.findall(r"\$\s*(\d[\d,]*(?:\.\d+)?)", text)]
+    if nums and min(nums) >= 1000:
+        return re.sub(r"/\s*h(?:ou)?r|\s+per hour|\s+an hour", lambda m: "/yr" if m.group(0).startswith("/") else " a year", text, flags=re.I)
+    return text
 
 
 def parse_pay(text: str) -> dict | None:
@@ -208,6 +220,8 @@ CLEARANCE_ALWAYS = [r"\bpublic trust\b", r"\bts/sci\b", r"\btop secret\b"]
 # Offices in defense and intelligence areas: roles there often need a clearance the posting doesn't state.
 DEFENSE_LOCATIONS = r"annapolis junction|fort meade|ft\.? meade|chantilly|herndon|columbia, md|hanover, md|colorado springs|huntsville|quantico|dahlgren|aberdeen proving|fort belvoir|tampa.{0,20}macdill"
 # "Authorized to work without sponsorship ... welcome to apply" invites, it does not exclude.
+CAP_ONLY = re.compile(r"[^.\n]*\b(?:not|never|unable to|cannot|can't|won't)\b[^.\n]*\bsponsor\w*\b[^.\n]{0,40}\bh-?1b\s+cap\b[^.\n]*|[^.\n]*\bsponsor\w*\b[^.\n]{0,60}\bcap[ -](?:subject|applications?|petitions?)\b[^.\n]*", re.I)
+SCREENING = re.compile(r"[^.\n]*\b(?:pre-?employment|background (?:check|screening)|criminal record|offers? of employment|offer is contingent|post-offer)\b[^.\n]*", re.I)
 WELCOME = re.compile(r"[^.\n]*\b(welcome|encouraged)\b[^.\n]*\bapply\b[^.\n]*|[^.\n]*\bapply\b[^.\n]*\b(welcome|encouraged)\b[^.\n]*", re.I)
 LOCALS_ONLY = r"\blocals? only\b|\blocal (candidates|consultants|profiles) only\b|\bmust be local\b|\bonly locals?\b"
 ID_ASK = r"passport (number|no\.?|copy|details)|\bssn\b|social security (number|no)|date of birth|\bdob\b|driver'?s? licen[cs]e (number|copy)|(visa|i-?94|ead) copy|copy of (your )?(passport|visa|i-?94|ead)"
@@ -323,7 +337,16 @@ def vet(posting: dict, profile: dict, mode: str = "full", seen_links: set | None
     dl = desc.lower()
 
     # 6. authorization
-    hit = _any_re(profile["auth"]["exclude_patterns"], WELCOME.sub(" ", everything))
+    auth_text = WELCOME.sub(" ", everything)
+    transfer_holder = "transfer" in str(profile.get("standard_answers", {}).get("requires_sponsorship", "")).lower()
+    cap_only = False
+    if transfer_holder:   # "will not sponsor ... H-1B CAP applications" bans new petitions, not transfers
+        stripped = CAP_ONLY.sub(" ", auth_text)
+        cap_only = stripped != auth_text
+        auth_text = stripped
+    hit = _any_re(profile["auth"]["exclude_patterns"], auth_text)
+    if cap_only and not hit:
+        res["flags"].append("says it will not sponsor H-1B CAP (new) petitions: confirm it takes transfers")
     if hit:
         res["sponsorship"] = "Excluded"
         return _skip(res, "Sponsorship / authorization", f"posting says '{hit}'")
@@ -405,7 +428,7 @@ def vet(posting: dict, profile: dict, mode: str = "full", seen_links: set | None
         return _skip(res, "Pay below floor", f"'{hit}'")
 
     # 11. barriers
-    hit = _any_re(profile["barrier_patterns"], everything)
+    hit = _any_re(profile["barrier_patterns"], SCREENING.sub(" ", everything))   # offer-stage screening is not an application step
     if hit:
         return _skip(res, "Application barrier", f"application asks for '{hit}', which the profile cannot answer")
 

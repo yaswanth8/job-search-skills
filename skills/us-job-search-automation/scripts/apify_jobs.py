@@ -36,7 +36,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from jobkit_core import STATES, build_search_plan, load_profile  # noqa: E402
+from jobkit_core import STATES, build_search_plan, load_profile, parse_engagement  # noqa: E402
 
 DEFAULT_URL = "https://api.apify.com"
 DEFAULT_MAX = 25            # rows per portal per run
@@ -299,6 +299,15 @@ def _work_type(item) -> str | None:
     return "Remote" if r is True or str(item.get("location") or "").strip().lower() == "remote" else None
 
 
+def _dice_w2_only(kind, desc):
+    """Dice files W2-only roles under "Third Party"; the text decides."""
+    if kind == "C2C":
+        e = parse_engagement(desc or "")
+        if e["only"] == "W2":
+            return "W2"
+    return kind
+
+
 def _employment(item) -> str | None:
     kinds = item.get("employmentTypes")
     if isinstance(kinds, list) and kinds:   # Dice: "Third Party" is its name for corp-to-corp
@@ -349,7 +358,7 @@ def convert_items(items: list, now: dt.datetime | None = None) -> tuple[list, di
         age = _age(it, now)
         p = {"id": id_, "link": link, "source": source, "title": str(title).strip(), "company": str(company or "").strip(),
              "location": str(_get(it, "location", "location_text") or "").strip(), "work_type": _work_type(it),
-             "employment_type": _employment(it), "pay": _pay(it), "age_hours": age, "description": desc, "via": "apify"}
+             "employment_type": _dice_w2_only(_employment(it), desc), "pay": _pay(it), "age_hours": age, "description": desc, "via": "apify"}
         if age is not None:
             p["posted_at"] = (now - dt.timedelta(hours=age)).strftime("%Y-%m-%dT%H:%MZ")
         how = str(it.get("applyType") or "").upper()

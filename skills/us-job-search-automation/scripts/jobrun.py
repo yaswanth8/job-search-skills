@@ -137,7 +137,7 @@ def save(a):
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
-    b = sub.add_parser("begin")
+    b = sub.add_parser("begin", epilog="Also takes the plan.py options: --hours H --post-hours P --mode save|apply --portals a,b --apify a,b --preset NAME --scope all|remote|onsite --deep --max-per-portal N --budget USD", formatter_class=argparse.RawDescriptionHelpFormatter)
     b.add_argument("--profile", required=True); b.add_argument("--out-dir", required=True); b.add_argument("--seen-doc"); b.add_argument("--runs-dir")
     b.add_argument("--saryom", default="off"); b.add_argument("--no-browser", action="store_true")
     s = sub.add_parser("save")

@@ -88,7 +88,7 @@
    "informatica",
    "electrical",
    "mechanical",
-   "café",
+   "caf\u00e9",
    "cafe",
    "merchandising"
   ]
@@ -118,7 +118,8 @@
    "h-?1b transfer",
    "(visa )?sponsorship (is )?(available|provided|offered)",
    "will sponsor",
-   "h-?1b (okay|ok|welcome|accepted)"
+   "h-?1b (okay|ok|welcome|accepted)",
+   "visa transfers?"
   ],
   "flag_patterns": [
    "h-?1b lottery",

@@ -1499,6 +1499,109 @@
      "Medium"
     ]
    }
+  },
+  {
+   "id": "adyen-cap-transfers",
+   "mode": "full",
+   "posting": {
+    "location": "Chicago, IL (Hybrid)",
+    "work_type": "Hybrid",
+    "employment_type": "Full-Time",
+    "age_hours": 10,
+    "apply_type": "company_site",
+    "title": "Senior Software Engineer (Java) - Banking Accounts",
+    "company": "Adyen",
+    "description": "Java, Spring Boot, REST APIs, SQL and PostgreSQL experience. 7+ years of software development. Banking and payments platform. This role is based in our Chicago office, 3 days a week. You must be work authorized in the United States without the need for new visa sponsorship. The company can support visa transfers but will not sponsor individuals for H-1B CAP applications.",
+    "link": "https://www.indeed.com/viewjob?jk=adyen-cap-transfers"
+   },
+   "expect": {
+    "action": "review",
+    "sponsorship": "Verified"
+   },
+   "note": "Dec 9 2026 run: 'will not sponsor ... H-1B CAP' with transfers supported was skipped as no sponsorship; a transfer holder needs exactly this."
+  },
+  {
+   "id": "cap-only-no-transfer",
+   "mode": "full",
+   "posting": {
+    "location": "Chicago, IL (Hybrid)",
+    "work_type": "Hybrid",
+    "employment_type": "Full-Time",
+    "age_hours": 10,
+    "apply_type": "company_site",
+    "title": "Senior Java Developer",
+    "company": "Acme Payments",
+    "description": "Java, Spring Boot, REST APIs, SQL and PostgreSQL experience. 7+ years of software development. Banking and payments platform. Chicago, IL hybrid. We will not sponsor individuals for H-1B CAP applications.",
+    "link": "https://www.indeed.com/viewjob?jk=cap-only-no-transfer"
+   },
+   "expect": {
+    "action": "review",
+    "flag_contains": "CAP"
+   },
+   "note": "synthetic: CAP-only wording alone is not a ban on transfers; flag it."
+  },
+  {
+   "id": "no-sponsor-still-skips",
+   "mode": "full",
+   "posting": {
+    "location": "Chicago, IL (Hybrid)",
+    "work_type": "Hybrid",
+    "employment_type": "Full-Time",
+    "age_hours": 10,
+    "apply_type": "company_site",
+    "title": "Senior Java Developer",
+    "company": "Acme Payments",
+    "description": "Java, Spring Boot, REST APIs, SQL and PostgreSQL experience. 7+ years of software development. Banking and payments platform. Chicago, IL hybrid. We will not sponsor any work visa now or in the future.",
+    "link": "https://www.indeed.com/viewjob?jk=no-sponsor-still-skips"
+   },
+   "expect": {
+    "action": "skip",
+    "category": [
+     "Sponsorship / authorization"
+    ]
+   },
+   "note": "synthetic: the plain ban still skips."
+  },
+  {
+   "id": "screening-not-barrier",
+   "mode": "full",
+   "posting": {
+    "location": "United States",
+    "work_type": "Remote",
+    "employment_type": "Full-Time",
+    "age_hours": 10,
+    "apply_type": "company_site",
+    "title": "Senior Java Developer",
+    "company": "Corpay",
+    "description": "Corpay Payables, payments line. 8+ years full stack Java development. Oracle/DB2, MQ message broker, Spring framework. Pay range $150,000-$180,000. Offers of employment may be subject to pre-employment screening by a third-party provider. Screening requirements may include employment references, identity verification, criminal record checks and other background checks.",
+    "link": "https://www.indeed.com/viewjob?jk=screening-not-barrier"
+   },
+   "expect": {
+    "action": "review"
+   },
+   "note": "Dec 9 2026 run: 'identity verification' inside the offer-stage background-check paragraph was skipped as an application barrier."
+  },
+  {
+   "id": "identity-verification-barrier",
+   "mode": "full",
+   "posting": {
+    "location": "Chicago, IL (Hybrid)",
+    "work_type": "Hybrid",
+    "employment_type": "Full-Time",
+    "age_hours": 10,
+    "apply_type": "company_site",
+    "title": "Senior Java Developer",
+    "company": "Acme Payments",
+    "description": "Java, Spring Boot, REST APIs, SQL and PostgreSQL experience. 7+ years of software development. Banking and payments platform. Chicago, IL hybrid. Applicants must complete identity verification on our partner site before they can apply.",
+    "link": "https://www.indeed.com/viewjob?jk=identity-verification-barrier"
+   },
+   "expect": {
+    "action": "skip",
+    "category": [
+     "Application barrier"
+    ]
+   },
+   "note": "synthetic: a real application-time identity check still skips."
   }
  ]
 }
