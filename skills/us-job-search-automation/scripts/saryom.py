@@ -33,7 +33,9 @@ FIELDS = ["company", "vendor", "role", "where", "pay", "source", "link", "notes"
           "foundAt", "appliedAt", "followUpAt", "appliedBy", "userNote",
           # The posting itself, for Saryom's To apply view (2.1.1): its text, age, how it takes applications,
           # sponsorship, how it was found, why there is no contact, and what it is waiting for.
-          "desc", "postedAt", "via", "easyApply", "applyUrl", "ats", "spons", "reviewReason", "contactNote"]
+          "desc", "postedAt", "via", "easyApply", "applyUrl", "ats", "spons", "reviewReason", "contactNote",
+          # The match score and missing skills (4.1.0), so Saryom can show and sort by them as the dashboard does.
+          "score", "gaps"]
 
 
 def load_rows(src):

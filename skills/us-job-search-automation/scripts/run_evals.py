@@ -294,7 +294,9 @@ def saryom_checks():
         # 2026-11-13: Saryom's To apply view shows the posting as the dashboard does; the upload used to drop these.
         details = {"desc": "We build payments software.", "postedAt": "2026-11-13T08:00:00Z", "via": "apify", "easyApply": False,
                    "applyUrl": "https://acme.example/apply", "spons": "Verified", "reviewReason": "ready",
-                   "contactNote": "NA: no hiring team shown on the posting"}
+                   "contactNote": "NA: no hiring team shown on the posting",
+                   # 2026-12-16 (4.1.0): Saryom shows the match score and missing skills; the upload used to drop them.
+                   "score": 82, "gaps": ["golang", "kafka"]}
         (d / "detail").mkdir()
         (d / "detail" / "li-5.json").write_text(json.dumps(dict(details, company="Acme", role="Java Developer", status="Review")))
         code, _ = run(saryom.cmd_payload, docs=str(d / "detail"), out=str(d / "up5.json"), private_contacts=False)
