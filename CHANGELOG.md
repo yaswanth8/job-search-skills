@@ -2,6 +2,10 @@
 
 Newest first. Mark a release **Requires new instructions** when its scripts depend on the new SKILL.md.
 
+## 4.1.0 (2026-12-16)
+- **Saryom gets the match score.** Sending the tracker to Saryom now includes each row's `score` (0-100) and `gaps` (skills the posting asks for that the resume lacks), which tracker rows have carried since 3.0. Saryom shows them as a match badge on its Jobs board. Older Saryom builds ignore the two fields, so the upload works either way.
+- 1 changed check: the posting-details payload check also expects `score` and `gaps`.
+
 ## 4.0.1 (2026-12-09)
 Back-test of the Dec 9 "search and save, last 24 hours" run (49 postings, 22 to review): every miss became a check.
 - **Fixed: a transfer holder was skipped for "will not sponsor ... H-1B CAP".** That wording bans new petitions, not transfers, so it is a flag now (and "visa transfers" counts as a sponsorship match). A plain "will not sponsor" still skips.
