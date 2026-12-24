@@ -133,3 +133,47 @@ def followups(rows: list, today: str, days: int = 7, close_after: int = 21) -> l
         out.append({"id": r.get("id"), "company": r.get("company"), "role": r.get("role"), "days": n,
                     "advice": "set stage to No response" if n >= close_after else "draft a short follow-up"})
     return sorted(out, key=lambda x: -x["days"])
+
+
+POSITIVE = ("Screening", "Interview", "Offer")
+
+
+def insights(rows: list, today: str, settle: int = 14, min_group: int = 5) -> dict:
+    """What gets answers. Applications younger than `settle` days with no stage are still waiting and are left out.
+    Rates compare groups of `min_group` or more; smaller groups are listed without one."""
+    now = dt.date.fromisoformat(today)
+    done, waiting = [], 0
+    for r in rows:
+        if r.get("status") != "Applied" or not r.get("appliedAt"):
+            continue
+        if not r.get("stage") and (now - dt.date.fromisoformat(r["appliedAt"][:10])).days < settle:
+            waiting += 1
+        elif r.get("stage") != "Withdrawn":
+            done.append(r)
+    good = lambda r: r.get("stage") in POSITIVE
+
+    def band(r):
+        s = r.get("score")
+        return None if not isinstance(s, (int, float)) else "85+" if s >= 85 else "70-84" if s >= 70 else "under 70"
+
+    groups = {}
+    for name, key in (("Site", lambda r: r.get("source")), ("Match score", band), ("Work type", lambda r: r.get("workType")),
+                      ("Job type", lambda r: r.get("type")), ("Applied by", lambda r: r.get("appliedBy"))):
+        g = {}
+        for r in done:
+            k = key(r)
+            if k:
+                g.setdefault(str(k), []).append(r)
+        table = [{"name": k, "applied": len(v), "positive": sum(map(good, v)),
+                  "rate": round(100 * sum(map(good, v)) / len(v)) if len(v) >= min_group else None} for k, v in g.items()]
+        if len(table) > 1:
+            groups[name] = sorted(table, key=lambda x: (x["rate"] is None, -(x["rate"] or 0), -x["applied"]))
+    n, pos = len(done), sum(map(good, done))
+    gaps = {}
+    for r in done:
+        for g in (r.get("gaps") or []) if not good(r) else []:
+            gaps[g] = gaps.get(g, 0) + 1
+    return {"settled": n, "positive": pos, "rejected": sum(r.get("stage") == "Rejected" for r in done), "waiting": waiting,
+            "rate": round(100 * pos / n) if n else None, "groups": groups,
+            "gaps": sorted(({"gap": k, "n": v} for k, v in gaps.items() if v >= 3), key=lambda x: (-x["n"], x["gap"]))[:5],
+            "enough": n >= 20}

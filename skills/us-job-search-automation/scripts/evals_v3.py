@@ -109,6 +109,16 @@ def v3_checks():
     probs += [] if f and f[0]["advice"].startswith("set stage") and f[1]["advice"].startswith("draft") else [str(f)]
     check("follow-ups: unanswered applications past 7 days, oldest first; answered, recent and snoozed ones left alone", probs)
 
+    # ------------------------------------------------------------ insights (4.2.0, 2026-12-24, made-up rows)
+    mk = lambda n, stage, src, score, on="2026-11-01": [{"status": "Applied", "appliedAt": on, "stage": stage, "source": src, "score": score, "gaps": ["Go"]}] * n
+    rows = mk(2, "Interview", "Dice", 90) + mk(4, "", "Dice", 88) + mk(6, "Rejected", "LinkedIn", 72) + mk(2, "Offer", "Indeed", 60) \
+        + mk(3, "", "Dice", 90, "2026-11-18") + mk(1, "Withdrawn", "Dice", 90) + [{"status": "Review", "source": "Dice"}]
+    r = X.insights(rows, "2026-11-21")
+    probs = [] if (r["settled"], r["positive"], r["waiting"], r["rejected"], r["enough"]) == (14, 4, 3, 6, False) else [str(r)]
+    probs += [] if [(g["name"], g["rate"]) for g in r["groups"]["Site"]] == [("Dice", 33), ("LinkedIn", 0), ("Indeed", None)] else [str(r["groups"].get("Site"))]
+    probs += [] if r["gaps"] == [{"gap": "Go", "n": 10}] else [str(r["gaps"])]
+    check("insights: recent and withdrawn applications left out, small groups get no rate, repeated gaps counted", probs)
+
     # ------------------------------------------------------------ Apify budget, Google Jobs
     calls = apify_jobs.build_calls(fx, 24, ["LinkedIn", "Indeed", "Dice", "Google"])
     total = sum(c["est_cost_usd"] for c in calls)

@@ -69,4 +69,4 @@ Never delete rows. Declined and Skipped rows are the dedupe memory.
 - **meta/seen** also holds `f:` description fingerprints, so a reworded repost is caught on later runs.
 - **meta/schedule** `{enabled, everyHours, startHour, tz, portals, taskId, pending, pausedUntil}`: written by the dashboard, read by `schedule.py` (`references/schedule.md`).
 - **Template 11** declares `db`, `user`, `sample` (the page asks Claude: resume tailor, drafts, interview prep) and `downloads`. Republish with `tracker.version` 11 to get Last run / Latest 24h, Pay not listed, match-score sort, Recruiters, Offers, Schedule and Resume tailor. A private resume copy lives at `data/users/<id>/resume`.
-- `tracker.py new --run-id <id>`; `tracker.py followups`; `jobrun.py` does new, check, ops, seen and the run steps in one command.
+- `tracker.py new --run-id <id>`; `tracker.py followups`; `tracker.py insights ROWS` (ROWS = the Applied rows, a list or a `db_query` result; applications under 14 days old with no stage are left out, groups under 5 get no rate); `jobrun.py` does new, check, ops, seen and the run steps in one command.

@@ -2,6 +2,11 @@
 
 Newest first. Mark a release **Requires new instructions** when its scripts depend on the new SKILL.md.
 
+## 4.2.0 (2026-12-24)
+- **What's working?** `tracker.py insights` reads the applied rows and shows which got a screening, interview or offer, by site, match score, work type, job type and who applied, plus the missing skills that repeat on the ones that went nowhere. Applications from the last 14 days with no answer are left out, groups under 5 get no rate, and under 20 answers it says so.
+- SKILL.md stays under 9,000 characters: repeated cost rules were removed to make room.
+- 1 new check: 263 in all.
+
 ## 4.1.0 (2026-12-16)
 - **Saryom gets the match score.** Sending the tracker to Saryom now includes each row's `score` (0-100) and `gaps` (skills the posting asks for that the resume lacks), which tracker rows have carried since 3.0. Saryom shows them as a match badge on its Jobs board. Older Saryom builds ignore the two fields, so the upload works either way.
 - 1 changed check: the posting-details payload check also expects `score` and `gaps`.
