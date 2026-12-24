@@ -17,6 +17,7 @@ Subcommands:
   table DOCS                       the jobs to act on as a markdown table, for the chat report (and for a
                                    session that has no dashboard)
   criteria --profile P --out F     the meta/criteria doc for the dashboard's what-if panel
+  insights ROWS [--today D]        what gets answers: interview rate by site, match score, work type and job type
   run start --out F [--mode apply|save] [--hours N] [--post-hours N] [--portals A,B] [--apify A,B] [--no-browser]
             [--saryom off|token|file] [--n N]            --apify: portals searched through Apify; --post-hours 0: no posts
   run step F KEY STATE [--note T] [--set found=12 ...] [--via apify|browser]
@@ -47,7 +48,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from jobkit_core import CATEGORIES, STATES, classify_ats, clean_pay, job_key, load_profile, pay_from_text  # noqa: E402
-from jobkit_extra import desc_fingerprint, find_duplicates, followups as _followups  # noqa: E402
+from jobkit_extra import desc_fingerprint, find_duplicates, followups as _followups, insights as _insights  # noqa: E402
 
 STATUSES = ["New", "Review", "Queued", "Applied", "Skipped", "Declined"]
 STAGES = ["", "Screening", "Interview", "Offer", "Rejected", "Withdrawn", "No response"]
@@ -165,6 +166,25 @@ def cmd_followups(a):
     print(f"| Days | Company | Role | Next |\n|---|---|---|---|")
     for r in out[:a.limit]:
         print(f"| {r['days']} | {r['company']} | {r['role']} | {r['advice']} |")
+
+
+def cmd_insights(a):
+    raw = json.loads(Path(a.rows).read_text())
+    rows = raw if isinstance(raw, list) else raw.get("docs") or raw.get("items") or []
+    r = _insights([r.get("data", r) for r in rows], a.today or today())
+    if not r["settled"]:
+        print(f"no answered or settled applications yet ({r['waiting']} sent in the last 14 days)")
+        return
+    print(f"{r['positive']} of {r['settled']} applications led to a screening, interview or offer ({r['rate']}%). "
+          f"{r['rejected']} rejected, {r['waiting']} too recent to count.")
+    for name, table in r["groups"].items():
+        print(f"\n| {name} | Applied | Positive |\n|---|---:|---:|")
+        for g in table:
+            print(f"| {g['name']} | {g['applied']} | {g['positive']}" + (f" ({g['rate']}%)" if g["rate"] is not None else "") + " |")
+    if r["gaps"]:
+        print("\nMissing skills on the ones that went nowhere: " + ", ".join(f"{g['gap']} ({g['n']})" for g in r["gaps"]))
+    if not r["enough"]:
+        print("\nUnder 20 settled applications: treat this as a hint, not a pattern.")
 
 
 def cmd_writes(a):
@@ -547,6 +567,7 @@ if __name__ == "__main__":
     s = sub.add_parser("id"); s.add_argument("link")
     s = sub.add_parser("new"); s.add_argument("decisions"); s.add_argument("postings"); s.add_argument("--out", required=True); s.add_argument("--save", action="store_true"); s.add_argument("--run-id", default="", help="the run doc's id: rows carry it so the dashboard's Last run filter works")
     s = sub.add_parser("followups"); s.add_argument("rows"); s.add_argument("--days", type=int, default=7); s.add_argument("--close-after", type=int, default=21); s.add_argument("--today"); s.add_argument("--limit", type=int, default=15)
+    s = sub.add_parser("insights"); s.add_argument("rows"); s.add_argument("--today")
     s = sub.add_parser("writes"); s.add_argument("docs"); s.add_argument("--dir", required=True); s.add_argument("--update", action="store_true")
     s = sub.add_parser("ops"); s.add_argument("docs"); s.add_argument("--out", required=True); s.add_argument("--seen")
     s = sub.add_parser("seen"); s.add_argument("--doc"); s.add_argument("--add", nargs="*"); s.add_argument("--from-list"); s.add_argument("--out", required=True); s.add_argument("--txt")
@@ -570,4 +591,4 @@ if __name__ == "__main__":
     if a.cmd == "id":
         print(doc_id(a.link))
     else:
-        {"new": cmd_new, "writes": cmd_writes, "ops": cmd_ops, "seen": cmd_seen, "check": cmd_check, "table": cmd_table, "criteria": cmd_criteria, "run": cmd_run, "since": cmd_since, "followups": cmd_followups}[a.cmd](a)
+        {"new": cmd_new, "writes": cmd_writes, "ops": cmd_ops, "seen": cmd_seen, "check": cmd_check, "table": cmd_table, "criteria": cmd_criteria, "run": cmd_run, "since": cmd_since, "followups": cmd_followups, "insights": cmd_insights}[a.cmd](a)

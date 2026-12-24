@@ -1,5 +1,7 @@
 # job-search-skills
 
+**New in 4.2:** ask "what's working?" and the tracker shows your interview rate by site, match score and job type, and the missing skills that keep costing you.
+
 **4.0:** installs update only from tagged releases, and an optional [Firecrawl](https://firecrawl.dev) connection checks that employer-site postings are still open and reads company job boards (never LinkedIn, Indeed or Dice). See CHANGELOG.md.
 
 **3.0:** dashboard Resume tailor, Last run / Latest filters, Schedule (12h / 24h), match scores, Google Jobs, smarter dedupe, and about 60% fewer instruction tokens per run. See CHANGELOG.md.
