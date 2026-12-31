@@ -258,7 +258,7 @@ SEEN_MAX = 4000   # newest ids and keys kept in meta/seen (about 120 KB at the c
 
 
 def cmd_seen(a):
-    doc = json.loads(Path(a.doc).read_text()) if a.doc and Path(a.doc).exists() else {}
+    doc = json.JSONDecoder().raw_decode(Path(a.doc).read_text(encoding="utf-8").lstrip())[0] if a.doc and Path(a.doc).exists() else {}   # a `db_get` with as_file: one JSON line
     if isinstance(doc, dict) and "data" in doc and "seen" not in doc:
         doc = doc["data"]
     items = list(doc.get("seen", []))

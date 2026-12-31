@@ -2,6 +2,28 @@
 
 Newest first. Mark a release **Requires new instructions** when its scripts depend on the new SKILL.md.
 
+## 4.3.0 (2026-12-30) **Requires new instructions**
+Back-test of a live 24-hour run on Dec 30 (Apify, Claude in Chrome and the built-in browser: 65 new rows, 26 to review). Every miss is now a check.
+
+**Search**
+- **Indeed works again.** Its Actor (`spool/job-board-api`) left the Apify Store, so every Indeed call failed. Now `valig/indeed-jobs-scraper`: 4.7 stars, about a tenth of a cent a call, one call for remote and one for each of the first three on-site states. A default run is about 4 to 5 cents (was 6).
+- **LinkedIn posts: 19 read instead of 2.** LinkedIn put the rest behind a "Load more" button the snippet never pressed. Bench lists and job seekers are now dropped in the page.
+- **One call per page in the browser.** The page tool cuts each string at 1,000 characters, not a list, so the LinkedIn, Dice and Indeed snippets return lists: up to 7 jobs in one call instead of one call each. LinkedIn's applicant statistics and AI-written company notes are no longer read as job text (they pushed "Java is a must" out of one job).
+- The remote LinkedIn search also runs in the browser: 7 jobs the Actor's 25 rows missed, and its cards fill in Remote, Hybrid or On-site.
+
+**Vetting**
+- Text the scrapers run together ("RemoteEmployment", "YearsJava/J2EE") is separated: it had hidden Remote and Java from every rule.
+- Visa lists without H-1B, "visa independent", "without requiring sponsorship", "unable to provide support or provide sponsorship" and "not eligible for sponsorship" are exclusions. "Will consider sponsoring" and "H1B transfer" wordings count as yes, and new yes-wordings now reach existing profiles.
+- "5-10 years" asks for 5, not 10. Level I titles, and jobs that are really in India, are skipped. An onboarding identity check is not a barrier. Your current employer and "work without restriction" are flagged.
+- Pay written as "105,000-155,000" or as a minimum and maximum is read, and counts against the floor.
+
+**Simpler**
+- `jobrun.py save` takes Apify rows, browser jobs and recruiter posts together, can be run again after a correction (`overrides.json`), and writes one file per row for `db_write_files`, so no row is typed. Repeats of jobs already in the tracker are remembered, not written again.
+- `begin` reads the files `db_get` and `db_list` save, prints the browser searches, and accepts portal names in any case (lowercase listed each portal twice).
+- SKILL.md is 5,900 characters (was 9,000) and `apify.md` half its size.
+- A MISMATCH job keeps the title its page showed; rows fetched before an Actor finished are called out as PARTIAL.
+- 26 new checks: 289 in all.
+
 ## 4.2.0 (2026-12-24)
 - **What's working?** `tracker.py insights` reads the applied rows and shows which got a screening, interview or offer, by site, match score, work type, job type and who applied, plus the missing skills that repeat on the ones that went nowhere. Applications from the last 14 days with no answer are left out, groups under 5 get no rate, and under 20 answers it says so.
 - SKILL.md stays under 9,000 characters: repeated cost rules were removed to make room.

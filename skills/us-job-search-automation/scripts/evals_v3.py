@@ -124,12 +124,12 @@ def v3_checks():
     total = sum(c["est_cost_usd"] for c in calls)
     names = [c["name"] for c in calls]
     probs = [] if total <= 0.10 and "google" in names else [f"{total} {names}"]
-    probs += [] if len(calls) <= apify_jobs.MAX_CONCURRENT else ["more calls than the free plan runs at once"]
-    check("all four portals fit the 10-cent run budget and the free plan's 5 concurrent runs", probs, f"${total:.3f} {names}")
-    tight = apify_jobs.build_calls(fx, 24, ["LinkedIn", "Indeed", "Dice", "Google"], budget=0.05)
+    probs += [] if len(calls) <= 4 + apify_jobs.INDEED_STATES else ["one call per portal and on-site state"]
+    check("all four portals fit the 10-cent run budget", probs, f"${total:.3f} {names}")
+    tight = apify_jobs.build_calls(fx, 24, ["LinkedIn", "Indeed", "Dice", "Google"], budget=0.03)
     t2 = sum(c["est_cost_usd"] for c in tight)
     check("a smaller budget shrinks the calls, and Google Jobs drops out first when it cannot fit",
-          [] if t2 <= 0.0501 and "google" not in [c["name"] for c in tight] and all(c["limit"] >= apify_jobs.FLOORS[c["name"]] for c in tight) else [f"{t2} {[(c['name'], c['limit']) for c in tight]}"],
+          [] if t2 <= 0.0301 and "google" not in [c["name"] for c in tight] and all(c["limit"] >= apify_jobs.FLOORS.get(c["name"], 5) for c in tight) else [f"{t2} {[(c['name'], c['limit']) for c in tight]}"],
           f"${t2:.3f}")
     probs = [f"{c['name']} cap {c['call_options']['maxTotalChargeUsd']} vs est {c['est_cost_usd']}" for c in calls
              if c["name"] != "google" and not (c["est_cost_usd"] <= c["call_options"]["maxTotalChargeUsd"] <= max(0.10, c["est_cost_usd"] * 2))]
@@ -141,7 +141,7 @@ def v3_checks():
     probs += [] if g["actor"] in apify_jobs.FREE_PLAN_ACTORS and "descriptionText" in g["fields"] and "googleDomain" in g["fields"] else ["fields or allow-list"]
     check("the Google Jobs call asks for new, remote jobs only, with a row cap", probs)
     on = apify_jobs.build_calls(fx, 24, ["LinkedIn", "Indeed", "Dice"], scope="onsite")
-    check("scope onsite leaves the remote searches out", [] if [c["name"] for c in on] == ["indeed-onsite"] else [str([c["name"] for c in on])])
+    check("scope onsite leaves the remote searches out", [] if [c["name"] for c in on] == ["indeed-onsite-il", "indeed-onsite-mo", "indeed-onsite-wi"] else [str([c["name"] for c in on])])
 
     gi = json.loads((EV / "google_items.json").read_text())
     now = dt.datetime.fromisoformat(gi["now"].replace("Z", "+00:00"))
@@ -325,7 +325,7 @@ console.log(JSON.stringify(res));
     check("a clean profile has no warnings", [] if validate(dict(fx, max_years_required=10)) == [] else [str(validate(dict(fx, max_years_required=10)))])
 
     skill = (ROOT / "SKILL.md").read_text()
-    check("SKILL.md stays small (tokens are the cost of every run): under 9,000 characters (2.x was 13,500)", [] if len(skill) <= 9000 else [f"{len(skill)} characters"], len(skill))
+    check("SKILL.md stays small (tokens are the cost of every run): under 7,000 characters (2.x was 13,500)", [] if len(skill) <= 7000 else [f"{len(skill)} characters"], len(skill))
     return out
 
 

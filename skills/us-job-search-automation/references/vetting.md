@@ -2,6 +2,12 @@
 
 `vet.py` applies these in order and stops at the first skip, so cheap and decisive checks run first. The script is the default; your judgment covers what it cannot see (below).
 
+## Added Dec 2026
+- A visa list without H-1B ("Visa: USC, GC, H4 EAD") excludes; "visa independent" too. "Work without restriction" is a flag.
+- A range asks for its lower end ("5-10 years" is 5); "8-10+" is 10. A level I title is skipped for 4+ years of experience.
+- A job located in India or paid in LPA is skipped, whatever the card says. An identity check during onboarding is not a barrier.
+- A posting from the employer of the resume's present role is flagged as an internal move.
+
 ## Order
 1. **Duplicate or stale**: the link is in the tracker, the card says Applied, or the posting is older than the window. → Stale / duplicate
 2. **Clearance** in the title (card mode) or anywhere (full mode). → Clearance

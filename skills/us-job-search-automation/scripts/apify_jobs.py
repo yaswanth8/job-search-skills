@@ -2,7 +2,7 @@
 """Search LinkedIn, Indeed and Dice through Apify Actors, so no job page is opened (references/apify.md).
 
 The calls themselves come from plan.py (`plan.py --apify LinkedIn,Indeed,Dice` adds `apify_calls` to the plan):
-one pay-per-result Actor per portal, each with a row cap and a dollar cap, sized so a run costs about six
+one pay-per-result Actor per portal, each with a row cap and a dollar cap, sized so a run costs about five
 cents of Apify's free $5 a month.
 
 Subcommands:
@@ -36,7 +36,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from jobkit_core import STATES, build_search_plan, load_profile, parse_engagement  # noqa: E402
+from jobkit_core import STATES, build_search_plan, load_profile, parse_engagement, pay_from_text, unglue, work_type_from_text  # noqa: E402
 
 DEFAULT_URL = "https://api.apify.com"
 DEFAULT_MAX = 25            # rows per portal per run
@@ -44,29 +44,30 @@ HARD_CAP = 100              # no call ever asks for more, whatever the profile s
 DEFAULT_BUDGET = 0.10       # dollars per run across every call (3.0): calls shrink to fit it, Google Jobs drops out first
 GOOGLE_MIN_CAP = 0.50   # the Google Jobs Actor refuses any spend cap below $0.50 (seen live 2026-11-21); real cost is its estimate, about 4 cents
 GOOGLE_ROWS = 12            # Google Jobs rows per run: a start fee of half a cent plus about a third of a cent a row
-MAX_CONCURRENT = 5          # the free plan's limit since Sept 2026 (it was 25); one call per portal stays under it
-SPOOL_MIN = 20              # spool/job-board-api's smallest result count
+MAX_CONCURRENT = 5          # runs at once on the free plan since Sept 2026 (it was 25)
+INDEED_STATES = 3           # on-site states searched through the Indeed Actor (one location a call); more go to the browser
+SKIP_IDS = 60               # known LinkedIn ids sent to skip: more only makes the call long
 
 # One Actor per portal, each checked on live runs (Nov 13 2026). All are pay-per-event, so they run on Apify's
 # free plan with no rental fee. Never add a rental Actor ("$X/month + usage"): its fee comes before any job.
 # To change one: check its Pricing tab, add its rows to evals/apify_items.json, then edit here.
 ACTORS = {
     "linkedin": "valig/linkedin-jobs-scraper",    # full description, Easy Apply flag, recruiter, "4 hours ago"
-    "indeed": "spool/job-board-api",              # full description, employer's own apply link, pay
+    "indeed": "valig/indeed-jobs-scraper",        # full description, employer's own link, pay, remote tag (spool/job-board-api left the Store in Dec 2026)
     "dice": "solidcode/dice-scraper",             # full description, workplace, pay, Easy Apply, expired flag
     "google": "memo23/google-jobs-scraper",       # Google's job feed (LinkedIn, Indeed, ZipRecruiter, career sites), pay-per-event
 }
 FREE_PLAN_ACTORS = sorted(set(ACTORS.values()))
 PRICE = {   # (dollars per row, dollars per start) on the free plan
     "valig/linkedin-jobs-scraper": (0.0004, 0.001),
-    "spool/job-board-api": (0.0005, 0.002),
+    "valig/indeed-jobs-scraper": (0.0001, 0.001),
     "solidcode/dice-scraper": (0.00096, 0.00005),
     "memo23/google-jobs-scraper": (0.003, 0.005),   # listed $0.0025 a job plus $0.001 for extra data on some rows
 }
 # The fields convert needs. Asking only for these keeps HTML copies and logos out of the chat.
 FIELDS = {
     "valig/linkedin-jobs-scraper": "id,url,title,companyName,location,postedDate,postedTimeAgo,contractType,salary,applyType,applyUrl,recruiterName,recruiterUrl,description",
-    "spool/job-board-api": "recordType,title,company,location,country,isRemote,locationType,employmentType,jobType,datePosted,postedDaysAgo,site,jobUrl,jobUrlDirect,applyUrl,salaryMin,salaryMax,salaryCurrency,salaryInterval,emails,jobPosterName,jobPosterTitle,description",
+    "valig/indeed-jobs-scraper": "key,title,url,jobUrl,dateOnIndeed,expired,employer.name,location.city,location.admin1Code,location.countryCode,baseSalary.min,baseSalary.max,baseSalary.unitOfWork,baseSalary.currencyCode,jobTypes,attributes.DSQF7,description.text",
     "solidcode/dice-scraper": "jobId,jobUrl,title,company,location,postedDate,salary,salaryMin,salaryMax,salaryCurrency,salaryPeriod,employmentTypes,workplaceTypes,isRemote,easyApply,isExpired,description",
     "memo23/google-jobs-scraper": "jobId,googleDomain,jobUrl,title,companyName,location,postedDate,postedRaw,salaryRaw,contractType,employmentTypes,remote,applyUrl,externalApplyUrl,via,source,country,description,descriptionText",
 }
@@ -87,7 +88,7 @@ def rows_asked(call: dict) -> int:
         return int(i["maxItems"])
     if "maxResultsPerQuery" in i:
         return i["maxResultsPerQuery"] * max(1, len(i.get("searchQueries") or []))
-    return int(i.get("limit") or i.get("results") or 0)
+    return int(i.get("limit") or 0)
 
 
 def build_calls(profile: dict, hours: int | None, portals, seen=None, max_per_portal: int | None = None, scope: str = "all", budget: float | None = None) -> list:
@@ -108,9 +109,6 @@ def build_calls(profile: dict, hours: int | None, portals, seen=None, max_per_po
     allowed = set(FREE_PLAN_ACTORS) | set(cfg.get("allowed_actors") or [])
     ex = profile.get("title_exclude", {})
     exclude = (ex.get("seniority", []) + ex.get("role", []))[:40]
-    # The Indeed Actor matches these as plain substrings ("etl" would drop a Seattle job, "intern" an Internal Tools one):
-    # send it only the unambiguous ones. vet.py checks every title again afterwards, word by word.
-    exclude_safe = [t for t in exclude if len(t) >= 7 or " " in t]
     quote = lambda t: f'"{t}"' if " " in t else t  # noqa: E731
     calls = []
 
@@ -129,7 +127,7 @@ def build_calls(profile: dict, hours: int | None, portals, seen=None, max_per_po
     remote_ok, onsite_ok = scope in ("all", "remote"), scope in ("all", "onsite")
     if "linkedin" in want and remote_ok:
         # LinkedIn's own remote filter mislabels too much to trust (live run): "remote" goes in the keywords, as in the browser.
-        ids = sorted({m.group(1) or m.group(2) for s in (seen or []) for m in [re.search(r"linkedin\.com/jobs/view/(?:[^/?]*-)?(\d{6,})|^li-(\d{6,})$", s)] if m})[-300:]
+        ids = sorted({m.group(1) or m.group(2) for s in (seen or []) for m in [re.search(r"linkedin\.com/jobs/view/(?:[^/?]*-)?(\d{6,})|^li-(\d{6,})$", s)] if m})[-SKIP_IDS:]
         inp = {"keywords": "(" + " OR ".join(quote(t) for t in titles[:5]) + ")" + ("" if nationwide else " remote"),
                "location": "United States", "datePosted": "r86400" if hours <= 24 else "r604800" if hours <= 168 else "r2592000",
                "limit": n, "titleExclude": exclude}
@@ -137,13 +135,14 @@ def build_calls(profile: dict, hours: int | None, portals, seen=None, max_per_po
             inp["skipJobId"] = ids   # jobs already in the tracker are not fetched, or paid for, again
         add("linkedin", "linkedin", inp)
     if "indeed" in want:
-        base = {"searchTerms": titles[:5], "country": "usa", "postedWithinHours": hours, "boards": ["indeed"],
-                "searchEmployerBoards": 0, "excludeTitleKeywords": exclude_safe}
-        # "Remote" as the location searched worldwide (live run: 15 of 20 rows abroad): search the US with the remote filter.
+        # One plain query a call: a quoted OR list returned nothing live (Dec 30 2026), "java developer" the whole day's list.
+        base = {"country": "us", "title": f"{profile.get('stack', {}).get('primary_name') or 'Java'} developer".lower(),
+                "datePosted": "1" if hours <= 24 else "3" if hours <= 72 else "7" if hours <= 168 else "14"}
         if remote_ok or nationwide:
-            add("indeed", "indeed", dict(base, location="United States", results=max(SPOOL_MIN, n), **({} if nationwide else {"remoteOnly": True})), {"memory": 1024})
+            add("indeed", "indeed", dict(base, location="United States" if nationwide else "remote", limit=n))
         if states and not nationwide and onsite_ok:
-            add("indeed-onsite", "indeed", dict(base, location="\n".join(states), results=max(SPOOL_MIN, n // 2)), {"memory": 1024})
+            for st in states[:INDEED_STATES]:
+                add("indeed-onsite-" + STATES[st.lower()].lower(), "indeed", dict(base, location=st, limit=max(10, n // 2)))
     if "dice" in want and remote_ok:
         plain = [q for q in profile.get("search_queries") or [] if not re.search(r"\b(OR|AND|NOT)\b|[()]", q)][:2]
         queries = (titles[:2] + [q for q in plain if q not in titles[:2]])[:max(1, n // 5)]
@@ -159,12 +158,10 @@ def build_calls(profile: dict, hours: int | None, portals, seen=None, max_per_po
                "onlyNewJobs": True,   # the Actor remembers what it returned for 45 days: a daily run pays only for new jobs
                **({} if nationwide else {"workFromHome": True})}
         add("google", "google", inp, {"memory": 1024})
-    if len(calls) > MAX_CONCURRENT:
-        raise SystemExit(f"apify: {len(calls)} calls would exceed the free plan's {MAX_CONCURRENT} concurrent runs")
     return fit_budget(calls, budget, charge)
 
 
-FLOORS = {"linkedin": 10, "indeed": SPOOL_MIN, "indeed-onsite": SPOOL_MIN, "dice": 5, "google": 8}
+FLOORS = {"linkedin": 10, "indeed": 10, "dice": 5, "google": 8}
 
 
 def _est(c: dict) -> float:
@@ -178,8 +175,6 @@ def _set_rows(c: dict, n: int) -> None:
         i["maxItems"] = i["numResults"] = n
     elif "limit" in i:
         i["limit"] = n
-    elif "results" in i:
-        i["results"] = max(SPOOL_MIN, n)
     elif "maxResultsPerQuery" in i:
         i["maxResultsPerQuery"] = max(1, n // max(1, len(i.get("searchQueries") or [1])))
     c["limit"] = rows_asked(c)
@@ -214,7 +209,8 @@ def mark_covered(plan: dict, calls: list) -> list:
     for s in plan["job_searches"]:
         portal, bucket = s["portal"].lower(), s["bucket"]
         remote = bucket.startswith(("Remote US", "US-wide"))
-        if (portal in names and remote) or (portal == "indeed" and "indeed-onsite" in names and not remote):
+        here = STATES.get(bucket.split(" \u00b7 ")[0].lower(), "").lower()
+        if (portal in names and remote) or (portal == "indeed" and f"indeed-onsite-{here}" in names):
             s["covered_by"] = "apify"
         else:
             left.append(s)
@@ -317,6 +313,25 @@ def _employment(item) -> str | None:
     return TYPES.get(raw)
 
 
+def _indeed_row(it: dict) -> dict:
+    """valig/indeed-jobs-scraper's row (dotted keys from the connector, nested ones from the API) in the field names used below."""
+    def g(path):
+        if path in it:
+            return it[path]
+        v = it
+        for k in path.split("."):
+            v = v.get(k) if isinstance(v, dict) else None
+        return v
+    city, st = g("location.city") or "", g("location.admin1Code") or ""
+    types = [str(t) for t in (it.get("jobTypes") or {}).values()] or [v for k, v in it.items() if k.startswith("jobTypes.") and v]
+    remote = bool(g("attributes.DSQF7")) or city.lower() == "remote"   # DSQF7 is Indeed's own "Remote" tag; the city is then only an office
+    return {"title": it.get("title"), "company": g("employer.name"), "jobUrl": it.get("url"), "applyUrl": it.get("jobUrl"), "site": "indeed",
+            "location": "United States" if city.lower() == "remote" or not city else f"{city}, {st}".strip(", "), "country": g("location.countryCode"),
+            "isRemote": remote, "datePosted": it.get("dateOnIndeed"), "isExpired": it.get("expired"), "employmentType": types[0] if types else "",
+            "salaryMin": g("baseSalary.min"), "salaryMax": g("baseSalary.max"), "salaryInterval": g("baseSalary.unitOfWork"), "salaryCurrency": g("baseSalary.currencyCode"),
+            "description": g("description.text")}
+
+
 def convert_items(items: list, now: dt.datetime | None = None) -> tuple[list, dict]:
     now = now or dt.datetime.now(dt.timezone.utc)
     out, seen_ids, seen_jobs = [], set(), set()
@@ -325,6 +340,8 @@ def convert_items(items: list, now: dt.datetime | None = None) -> tuple[list, di
         if not isinstance(it, dict) or it.get("recordType") == "company":
             dropped += 1
             continue
+        if it.get("key") and ("dateOnIndeed" in it or "indeed.com" in str(it.get("url"))):
+            it = _indeed_row(it)
         title = _get(it, "title", "job_title", "positionName")
         company = _get(it, "company", "companyName", "company_name")
         url = _get(it, "jobUrl", "job_url", "url", "link", "detailsPageUrl")
@@ -349,7 +366,8 @@ def convert_items(items: list, now: dt.datetime | None = None) -> tuple[list, di
             continue
         seen_ids.add(id_)
         seen_jobs.add(key)
-        desc = str(_get(it, "description", "descriptionText", "description_text", "job_description") or "")
+        desc = unglue(str(_get(it, "description", "descriptionText", "description_text", "job_description") or ""))
+        text_pay = pay_from_text(desc)
         emails = _get(it, "emails") or []
         if isinstance(emails, str):
             emails = [emails]
@@ -357,8 +375,8 @@ def convert_items(items: list, now: dt.datetime | None = None) -> tuple[list, di
             desc += "\ncontacts: " + ", ".join(dict.fromkeys(emails))
         age = _age(it, now)
         p = {"id": id_, "link": link, "source": source, "title": str(title).strip(), "company": str(company or "").strip(),
-             "location": str(_get(it, "location", "location_text") or "").strip(), "work_type": _work_type(it),
-             "employment_type": _dice_w2_only(_employment(it), desc), "pay": _pay(it), "age_hours": age, "description": desc, "via": "apify"}
+             "location": str(_get(it, "location", "location_text") or "").strip(), "work_type": _work_type(it) or work_type_from_text(title, desc),
+             "employment_type": _dice_w2_only(_employment(it), desc), "pay": _pay(it) or (text_pay if re.search(r"\d\s*[kK]?(?:\s*USD)?\s*(?:-|\u2013|\u2014|to)\s*\$?\s?\d", text_pay) else None), "age_hours": age, "description": desc, "via": "apify"}
         if age is not None:
             p["posted_at"] = (now - dt.timedelta(hours=age)).strftime("%Y-%m-%dT%H:%MZ")
         how = str(it.get("applyType") or "").upper()
@@ -388,7 +406,9 @@ def convert_items(items: list, now: dt.datetime | None = None) -> tuple[list, di
 def load_items(path) -> list:
     """Rows from a file: a plain list, an {"items": [...]} object, or a connector result the app saved to disk
     ([{"type": "text", "text": "<json>"}, ...])."""
-    data = json.loads(Path(path).read_text(encoding="utf-8"))
+    data = json.JSONDecoder().raw_decode(Path(path).read_text(encoding="utf-8").lstrip())[0]   # the app adds a closing note after the JSON
+    if isinstance(data, dict) and len(data.get("items") or []) > int(data.get("totalItemCount", 10 ** 9)):
+        print(f"PARTIAL: {Path(path).name} was fetched while the Actor was still running. Fetch it again after SUCCEEDED.", file=sys.stderr)
     if isinstance(data, list) and data and all(isinstance(x, dict) and "text" in x and x.get("type") == "text" for x in data):
         rows = []
         for part in data:

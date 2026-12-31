@@ -4,7 +4,7 @@ The tracker page reads its rows from its shared database, so rows change through
 
 Collections: `jobs` (one doc per posting), `runs` (one per run), `meta` (docs `seen`, `criteria` and `tracker`).
 
-Two kinds of database tool exist. **ArtifactData** takes a `file_path` per write (`tracker.py writes`). **db_get / db_list / db_query / db_write** take the data inline (`tracker.py ops`), every op on an existing doc needs `ifVersion`, and a call of many ops commits all or none.
+**Writing**: `db_write_files` takes a file per doc, so nothing is typed: `jobrun.py save` prepares the lists (`S/files.N.json`, at most 50 a call). Without it, `db_write` takes the data inline (`S/ops.N.json`), and ArtifactData takes `file_path` (`tracker.py writes`). An op on an existing doc needs `ifVersion`, and a call commits all or none. **Reading**: `db_get` / `db_list` with `as_file: true` save to a file the scripts read as it is.
 
 ## jobs/<id>
 `tracker.py id <link>` gives the id: `li-<n>`, `dice-<uuid>`, `indeed-<jk>` or `web-<hash>`.
@@ -48,7 +48,7 @@ Each call prints the progress block for the chat and names the write: `set`, col
 The doc: `{date, mode, status: running|done, startedAt, updatedAt, hours, postHours, portals, apify: [portals], browser: true|false, steps: [{key, label, state, note, via}], notSearched: [{portal, why}], found, opened, applied, skipped, review, saryom, summary}`. While `status` is `running` the dashboard opens with the stages (done, in progress, waiting); a run that stops reporting for 90 minutes is shown as stopped. It lists the latest five runs. A second pass the same day is `--n 2`.
 
 ## meta/seen
-`{seen: [ids and company|title keys], updatedAt}`, from `tracker.py seen`: the run's dedupe memory, about 6 KB per 200 jobs (capped at 4,000 entries), read with one `get` instead of listing every job. Each run: `get` it, `tracker.py seen --doc <it> --out meta_seen.json --txt seen.txt`; after writing rows, `tracker.py seen --doc meta_seen.json --add new.json --out meta_seen.json --txt seen.txt`; at the end `set meta/seen` (with `ifVersion` from the get). Save the `get` result whole to a file (every entry: ids, `k:` keys and `f:` fingerprints): a file with only the keys makes old ids look new, and `db_write` then fails with `version_mismatch` on rows that already exist; when it does, drop those ops (the rows exist) and write the rest. The doc is replaced whole, never appended to. Missing (first run on 2.1): list `jobs` once and pass the listing as `--from-list`.
+`{seen: [ids and company|title keys], updatedAt}`, from `tracker.py seen`: the run's dedupe memory, about 6 KB per 200 jobs (capped at 4,000 entries), read with one `get` instead of listing every job. `jobrun.py begin --seen-doc` and `save` keep it. Always work from the whole doc (`as_file`): a partial copy makes old ids look new, and the write then fails with `version_mismatch` on rows that exist (drop those and write the rest). Replaced whole, with `ifVersion`. Missing (first run on 2.1): list `jobs` once and pass the listing as `--from-list`.
 
 ## meta/criteria
 `{onsiteStates: ["IL", ...], rules: [{label, text}], updatedAt}` from `tracker.py criteria --profile PROFILE --out crit.json`. The what-if panel shows these rules and leaves already-allowed states out of its picker. Set it once per run (`set`, collection `meta`, doc `criteria`, with `if_version` once it exists).

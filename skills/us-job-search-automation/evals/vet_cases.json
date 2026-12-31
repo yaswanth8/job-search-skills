@@ -1602,6 +1602,386 @@
     ]
    },
    "note": "synthetic: a real application-time identity check still skips."
+  },
+  {
+   "id": "visa-list-no-h1b",
+   "mode": "full",
+   "posting": {
+    "title": "Java Developer",
+    "company": "Veracity",
+    "location": "United States",
+    "work_type": "Remote",
+    "employment_type": "Full-Time",
+    "age_hours": 5,
+    "apply_type": "company_site",
+    "link": "https://www.indeed.com/viewjob?jk=766973612d6c6973",
+    "description": "Java, Spring Boot, REST APIs, React, SQL and AWS. Work Mode: 100% Remote. Experience: 5+ Years\nWork Authorization: GC, US Citizen, H4 EAD,OPT\nMust be residing in the USA."
+   },
+   "expect": {
+    "action": "skip",
+    "category": [
+     "Sponsorship / authorization"
+    ]
+   },
+   "note": "Dec 30 2026 run: a list of accepted statuses without H-1B is an exclusion."
+  },
+  {
+   "id": "visa-list-emoji",
+   "mode": "full",
+   "posting": {
+    "title": "Senior Java Full Stack Developer",
+    "company": "Innorev",
+    "location": "Chicago, IL",
+    "work_type": "Hybrid",
+    "employment_type": "Full-Time",
+    "age_hours": 5,
+    "apply_type": "company_site",
+    "link": "https://www.indeed.com/viewjob?jk=766973612d6c6973",
+    "description": "Java, Spring Boot, REST APIs, React, SQL and AWS. Location: Chicago, IL (Hybrid)\nVisas: H4 EAD/GC EAD/USC\nEmployment: W2 Only"
+   },
+   "expect": {
+    "action": "skip",
+    "category": [
+     "Sponsorship / authorization"
+    ]
+   },
+   "note": "Dec 30 2026 run: recruiter post."
+  },
+  {
+   "id": "visa-list-with-h1b",
+   "mode": "full",
+   "posting": {
+    "title": "Senior Java Developer",
+    "company": "Acme Payments",
+    "location": "United States",
+    "work_type": "Remote",
+    "employment_type": "Full-Time",
+    "age_hours": 5,
+    "apply_type": "company_site",
+    "link": "https://www.indeed.com/viewjob?jk=766973612d6c6973",
+    "description": "Java, Spring Boot, REST APIs, React, SQL and AWS. Visa: USC, GC, H4 EAD, H1B\nLong term contract."
+   },
+   "expect": {
+    "action": "review"
+   },
+   "note": "Dec 30 2026 run: synthetic: a list that includes H-1B passes."
+  },
+  {
+   "id": "visa-independent",
+   "mode": "full",
+   "posting": {
+    "title": "Sr. Java Developer",
+    "company": "Enexus",
+    "location": "United States",
+    "work_type": "Remote",
+    "employment_type": "Full-Time",
+    "age_hours": 5,
+    "apply_type": "company_site",
+    "link": "https://www.indeed.com/viewjob?jk=766973612d696e64",
+    "description": "Java, Spring Boot, REST APIs, React, SQL and AWS. Local, W2 and Visa Independent Candidates only."
+   },
+   "expect": {
+    "action": "skip",
+    "category": [
+     "Sponsorship / authorization"
+    ]
+   },
+   "note": "Dec 30 2026 run: 'visa independent' means no H-1B."
+  },
+  {
+   "id": "no-visa-transfer",
+   "mode": "full",
+   "posting": {
+    "title": "Software Engineer II",
+    "company": "NCC",
+    "location": "United States",
+    "work_type": "Remote",
+    "employment_type": "Full-Time",
+    "age_hours": 5,
+    "apply_type": "company_site",
+    "link": "https://www.indeed.com/viewjob?jk=6e6f2d766973612d",
+    "description": "Java, Spring Boot, REST APIs, React, SQL and AWS. Note: We do not offer sponsorship or transfer of visas."
+   },
+   "expect": {
+    "action": "skip",
+    "category": [
+     "Sponsorship / authorization"
+    ]
+   },
+   "note": "Dec 30 2026 run: must not be read as a transfer match."
+  },
+  {
+   "id": "without-requiring",
+   "mode": "full",
+   "posting": {
+    "title": "Full Stack Engineer III",
+    "company": "Vivid Seats",
+    "location": "Chicago, IL (Hybrid)",
+    "work_type": "Hybrid",
+    "employment_type": "Full-Time",
+    "age_hours": 5,
+    "apply_type": "company_site",
+    "link": "https://www.indeed.com/viewjob?jk=776974686f75742d",
+    "description": "Java, Spring Boot, REST APIs, React, SQL and AWS. Applicants must be authorized to work without requiring visa sponsorship."
+   },
+   "expect": {
+    "action": "skip",
+    "category": [
+     "Sponsorship / authorization"
+    ]
+   },
+   "note": "Dec 30 2026 run: wording the list lacked."
+  },
+  {
+   "id": "consider-sponsoring",
+   "mode": "full",
+   "posting": {
+    "title": "Full-stack Engineer 5 - Card Tech",
+    "company": "Acme Card",
+    "location": "Chicago, IL",
+    "work_type": "On-site",
+    "employment_type": "Full-Time",
+    "age_hours": 5,
+    "apply_type": "company_site",
+    "link": "https://www.indeed.com/viewjob?jk=636f6e7369646572",
+    "description": "Java, Spring Boot, REST APIs, React, SQL and AWS. Acme Card will consider sponsoring a new qualified applicant for employment authorization for this position."
+   },
+   "expect": {
+    "action": "review",
+    "sponsorship": "Verified"
+   },
+   "note": "Dec 30 2026 run: will consider sponsoring is a yes."
+  },
+  {
+   "id": "unrestricted-auth",
+   "mode": "full",
+   "posting": {
+    "title": "Senior Software Engineer",
+    "company": "Surescripts",
+    "location": "United States",
+    "work_type": "Remote",
+    "employment_type": "Full-Time",
+    "age_hours": 5,
+    "apply_type": "company_site",
+    "link": "https://www.indeed.com/viewjob?jk=756e726573747269",
+    "description": "Java, Spring Boot, REST APIs, React, SQL and AWS. Applicants must have a valid U.S. work authorization allowing work without restrictions with Surescripts in the U.S."
+   },
+   "expect": {
+    "action": "review",
+    "flag_contains": "without restriction"
+   },
+   "note": "Dec 30 2026 run: H-1B may not count: flag it."
+  },
+  {
+   "id": "india-job-us-card",
+   "mode": "full",
+   "posting": {
+    "title": "Backend Software Engineer",
+    "company": "CEIPAL",
+    "location": "Brookfield, WI (Hybrid)",
+    "work_type": "Hybrid",
+    "employment_type": "Full-Time",
+    "age_hours": 5,
+    "apply_type": "company_site",
+    "link": "https://www.indeed.com/viewjob?jk=696e6469612d6a6f",
+    "description": "Java (or Kotlin/Go), Spring Boot, REST, SQL. Location: Hyderabad, India (Hybrid / Distributed Team Anywhere) Experience: 5+ Years Compensation Package: 65 LPA 1.05 Cr+ Total Compensation"
+   },
+   "expect": {
+    "action": "skip",
+    "category": [
+     "Location"
+    ]
+   },
+   "note": "Dec 30 2026 run: card said Brookfield, WI; the job is in India."
+  },
+  {
+   "id": "engineer-one",
+   "mode": "full",
+   "posting": {
+    "title": "Software Engineer I",
+    "company": "Spring EQ",
+    "location": "United States",
+    "work_type": "Remote",
+    "employment_type": "Full-Time",
+    "age_hours": 5,
+    "apply_type": "company_site",
+    "link": "https://www.indeed.com/viewjob?jk=656e67696e656572",
+    "description": "Java, Spring Boot, REST APIs, React, SQL and AWS. Working with guidance from more experienced engineers."
+   },
+   "expect": {
+    "action": "skip",
+    "category": [
+     "Seniority"
+    ]
+   },
+   "note": "Dec 30 2026 run: level I title for an 8-year candidate."
+  },
+  {
+   "id": "engineer-one-two",
+   "mode": "full",
+   "posting": {
+    "title": "Software Engineer I/II",
+    "company": "Acme Payments",
+    "location": "United States",
+    "work_type": "Remote",
+    "employment_type": "Full-Time",
+    "age_hours": 5,
+    "apply_type": "company_site",
+    "link": "https://www.indeed.com/viewjob?jk=656e67696e656572",
+    "description": "Java, Spring Boot, REST APIs, React, SQL and AWS. "
+   },
+   "expect": {
+    "action": "review"
+   },
+   "note": "Dec 30 2026 run: synthetic: I/II is not only level I."
+  },
+  {
+   "id": "current-employer",
+   "mode": "full",
+   "posting": {
+    "title": "Full-stack Engineer 5",
+    "company": "Employer C",
+    "location": "Chicago, IL",
+    "work_type": "On-site",
+    "employment_type": "Full-Time",
+    "age_hours": 5,
+    "apply_type": "company_site",
+    "link": "https://www.indeed.com/viewjob?jk=63757272656e742d",
+    "description": "Java, Spring Boot, REST APIs, React, SQL and AWS. Will consider sponsoring."
+   },
+   "expect": {
+    "action": "review",
+    "flag_contains": "current employer"
+   },
+   "note": "Dec 30 2026 run: a posting from the employer on the resume's present role is flagged."
+  },
+  {
+   "id": "years-range-low-end",
+   "mode": "full",
+   "posting": {
+    "title": "Senior Backend Engineer",
+    "company": "Reqroute",
+    "location": "United States",
+    "work_type": "Remote",
+    "employment_type": "Contract",
+    "age_hours": 1,
+    "apply_type": "easy_apply",
+    "link": "https://www.linkedin.com/jobs/view/4507000002/",
+    "description": "Only W2. Duration: 12 Months. HTML/CSS/JavaScript 2-5 Years Java/J2EE 5-10 Years Java Technologies 5-10 Years GraphQL 1-2 Years. Spring Boot, REST, AWS."
+   },
+   "expect": {
+    "action": "apply",
+    "fit": [
+     "High",
+     "Medium"
+    ]
+   },
+   "note": "Dec 30 2026 run: 5-10 years was read as 10."
+  },
+  {
+   "id": "support-or-sponsorship",
+   "mode": "full",
+   "posting": {
+    "title": "Software Engineer",
+    "company": "Surescripts",
+    "location": "United States",
+    "work_type": "Remote",
+    "employment_type": "Full-Time",
+    "age_hours": 5,
+    "apply_type": "company_site",
+    "link": "https://www.linkedin.com/jobs/view/4507000122/",
+    "description": "Java, Spring Boot, REST, React, SQL, AWS. At this time, we are unable to provide support or provide sponsorship for immigration benefits such as work visas."
+   },
+   "expect": {
+    "action": "skip",
+    "category": [
+     "Sponsorship / authorization"
+    ]
+   },
+   "note": "Dec 30 2026 run: words between 'unable to' and 'sponsorship'."
+  },
+  {
+   "id": "not-eligible-sponsorship",
+   "mode": "full",
+   "posting": {
+    "title": "Senior Software Engineer, Java",
+    "company": "NinjaOne",
+    "location": "United States",
+    "work_type": "Remote",
+    "employment_type": "Full-Time",
+    "age_hours": 5,
+    "apply_type": "company_site",
+    "link": "https://www.linkedin.com/jobs/view/4507000124/",
+    "description": "Java, Spring Boot, REST, React, SQL, AWS. This position is NOT eligible for Visa sponsorship."
+   },
+   "expect": {
+    "action": "skip",
+    "category": [
+     "Sponsorship / authorization"
+    ]
+   },
+   "note": "Dec 30 2026 run: wording the list lacked."
+  },
+  {
+   "id": "h1b-gc-transfer",
+   "mode": "post",
+   "posting": {
+    "title": "Java Developer",
+    "company": "Placify LLC",
+    "location": "United States",
+    "work_type": "Remote",
+    "employment_type": "Full-Time",
+    "age_hours": 5,
+    "apply_type": "company_site",
+    "link": "https://www.linkedin.com/jobs/view/4507000115/",
+    "description": "Java, Spring Boot, REST, React, SQL, AWS. H1B  GC Transfer Support. W2 only. 8+ Years."
+   },
+   "expect": {
+    "action": "contact",
+    "sponsorship": "Verified"
+   },
+   "note": "Dec 30 2026 run: a recruiter post that welcomes H-1B transfers."
+  },
+  {
+   "id": "range-with-plus",
+   "mode": "full",
+   "posting": {
+    "title": "Senior Full Stack Web Developer",
+    "company": "CloudColors",
+    "location": "United States",
+    "work_type": "Remote",
+    "employment_type": "Full-Time",
+    "age_hours": 5,
+    "apply_type": "company_site",
+    "link": "https://www.linkedin.com/jobs/view/4507000115/",
+    "description": "Java, Spring Boot, REST, React, SQL, AWS. Experience: 10\u201312+ years"
+   },
+   "expect": {
+    "action": "skip",
+    "category": [
+     "Seniority"
+    ]
+   },
+   "note": "Dec 30 2026 run: 10-12+ asks for 12."
+  },
+  {
+   "id": "onboarding-id-check",
+   "mode": "full",
+   "posting": {
+    "title": "Senior Platform Software Engineer",
+    "company": "Oracle",
+    "location": "United States",
+    "work_type": "Remote",
+    "employment_type": "Full-Time",
+    "age_hours": 17,
+    "apply_type": "company_site",
+    "link": "https://www.linkedin.com/jobs/view/4497911744/",
+    "description": "Strong development experience in Java. Spring Boot, REST, SQL, Docker, Kubernetes. As part of Oracle's onboarding process and consistent with applicable law, US-based employees are required to complete identity verification, which involves biometric information."
+   },
+   "expect": {
+    "action": "review"
+   },
+   "note": "Dec 30 2026 run: an identity check during onboarding is not an application barrier."
   }
  ]
 }

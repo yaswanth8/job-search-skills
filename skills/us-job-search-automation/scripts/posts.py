@@ -27,7 +27,11 @@ def read_posts(text: str) -> list[dict]:
     """JSON list of posts, or the line output of js/linkedin_posts.js saved to a .txt file."""
     text = text.strip()
     if text.startswith("["):
-        return json.loads(text)
+        rows = json.JSONDecoder().raw_decode(text)[0]
+        if not rows or isinstance(rows[0], dict):
+            return rows
+        from browser_jobs import read_out_text
+        text = read_out_text(text)
     posts, cur = [], None
     for line in text.splitlines():
         if line.startswith("@@ "):
@@ -37,6 +41,22 @@ def read_posts(text: str) -> list[dict]:
         elif cur is not None and not line.rstrip().endswith(tuple(f"of {n}" for n in range(60))):
             cur["text"] += line + "\n"
     return posts
+
+
+def process(posts: list, profile: dict, seen: set, hours: int | None = None) -> tuple[list, list]:
+    """(postings, decisions) for a list of posts: parsed, reposts dropped, vetted in "post" mode."""
+    profile = dict(profile, window_hours=hours or (profile.get("search") or {}).get("post_window_hours") or 12)   # posts have their own window
+    prefer, postings, decisions, hashes = post_prefer(profile), [], [], set()
+    for post in posts:
+        if len((post.get("text") or "").strip()) < 40:
+            continue
+        p = parse_post(post, prefer)
+        if p["text_hash"] in hashes:
+            continue
+        hashes.add(p["text_hash"])
+        postings.append(p)
+        decisions.append(vet(p, profile, "post", seen))
+    return postings, decisions
 
 
 def main():
@@ -50,23 +70,12 @@ def main():
     ap.add_argument("--table", action="store_true")
     a = ap.parse_args()
     profile = load_profile(a.profile)
-    profile["window_hours"] = a.hours or (profile.get("search") or {}).get("post_window_hours") or 12   # posts have their own window
     seen = set()
     if a.seen and Path(a.seen).exists():
         raw = Path(a.seen).read_text().strip()
         seen = set(json.loads(raw)) if raw.startswith("[") else {l.strip() for l in raw.splitlines() if l.strip()}
-    prefer = post_prefer(profile)
-    postings, decisions, hashes = [], [], set()
-    for post in read_posts(Path(a.posts).read_text(encoding="utf-8")):
-        if len((post.get("text") or "").strip()) < 40:
-            continue
-        p = parse_post(post, prefer)
-        if p["text_hash"] in hashes:
-            continue
-        hashes.add(p["text_hash"])
-        d = vet(p, profile, "post", seen)
-        postings.append(p)
-        decisions.append(d)
+    postings, decisions = process(read_posts(Path(a.posts).read_text(encoding="utf-8")), profile, seen, a.hours)
+    for p, d in zip(postings, decisions):
         if a.table:
             c = d.get("contacts", {})
             print(f"{d['action']:8} {(d['category'] or d['fit'] or ''):24} {p['company'][:22]:22} {(p['title'] or '(no title)')[:34]:34} "

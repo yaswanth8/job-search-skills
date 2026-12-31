@@ -1,9 +1,8 @@
-// Dice search results: one line per card, 6 per call (javascript_tool cuts output past ~1,000 characters).
+// Dice search results: a list with one line per card (the tool cuts each string at 1,000 characters, not the list).
 // Line: id|title|company|location|pay|tags (id dice-<uuid>; tags: posted age, employment type, applied).
-// A card ([data-testid="job-card"]) reads: title, company, "Remote • Today", type, pay. Then __dc(1), __dc(2)... for more (same page, no re-paste).
+// A card ([data-testid="job-card"]) reads: title, company, "Remote • Today", type, pay.
 // If this returns 0 cards, Dice changed its markup: fall back to get_page_text and read the cards by eye.
-window.__dc = (PAGE = 0) => {
-  const N = 6;
+window.__dc = () => {
   const cut = (s, n) => String(s || '').replace(/\|/g, '/').replace(/\s+/g, ' ').trim().slice(0, n);
   const rows = [], seen = new Set();
   for (const a of document.querySelectorAll('a[href*="/job-detail/"]')) {
@@ -22,7 +21,6 @@ window.__dc = (PAGE = 0) => {
     const tags = [age, type, L.some(l => /^applied$/i.test(l)) && 'applied'].filter(Boolean).join(',');
     rows.push(['dice-' + m[1], cut(title, 70), cut(L[ti + 1] !== where && !/^(Remote|Hybrid|On-?site)\b|•|, [A-Z]{2}$/.test(L[ti + 1] || '') ? L[ti + 1] : '', 30), cut(loc, 40), cut(pay, 40), cut(tags, 40)].join('|'));
   }
-  const page = rows.slice(PAGE * N, PAGE * N + N);
-  return `${rows.length} cards, page ${PAGE} of ${Math.max(0, Math.ceil(rows.length / N) - 1)}\n` + page.join('\n');
+  return [`${rows.length} cards`, ...rows];
 };
-__dc(0)
+__dc()

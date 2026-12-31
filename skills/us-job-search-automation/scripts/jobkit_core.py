@@ -46,15 +46,16 @@ def _merge_missing(dst: dict, src: dict) -> None:
 
 def _fill_defaults(prof: dict) -> None:
     """A profile written for an older version lacks newer keys: fill them from the bundled defaults.
-    A profile that excludes no-sponsorship postings also inherits newly added exclusion wordings,
+    A profile that excludes no-sponsorship postings also inherits newly added sponsorship wordings (yes and no),
     so a toolkit update reaches it without a profile edit. An empty list (citizen, green card) stays empty."""
     if not DEFAULTS_FILE.exists():
         return
     defaults = json.loads(DEFAULTS_FILE.read_text(encoding="utf-8"))
     _merge_missing(prof, defaults)
-    mine = prof.get("auth", {}).get("exclude_patterns")
-    if mine:
-        mine.extend(p for p in defaults["auth"]["exclude_patterns"] if p not in mine)
+    for key in ("exclude_patterns", "match_patterns"):
+        mine = prof.get("auth", {}).get(key)
+        if mine:
+            mine.extend(p for p in defaults["auth"][key] if p not in mine)
 
 
 def load_profile(path: str | Path) -> dict:
@@ -108,6 +109,53 @@ def _any_re(patterns, text, flags=re.I):
     return None
 
 
+GLUE = [
+    (re.compile(r"(?<=[a-z0-9)][.!?:;])(?=[A-Z][a-z])(?!Js\b)"), " "),
+    (re.compile(r"(?<=\d\d)(?=(?:Maximum|Minimum|Salary|Location|Job|Pay|Benefits)\b)"), " "),
+    (re.compile(r"((?:Remote|Hybrid|On-?[Ss]ite|Full-?[Tt]ime|Part-?[Tt]ime|Contract|Years?|W2|C2C|States|USA|Required|Preferred|Description|Responsibilities|Qualifications"
+                r"|Requirements|Skills|Role|Engineer|Developer|Company|Location|Duration|JavaScript|TypeScript|PostgreSQL|Kubernetes|Docker|Java(?!Script)))(?=[A-Z][a-z])"), r"\1 "),
+    (re.compile(r"\bSpringBoot\b"), "Spring Boot"),
+]
+
+
+def unglue(text: str) -> str:
+    """Scraped descriptions lose their line breaks ("RemoteEmployment Type", "2-5 YearsJava/J2EE"), which hides words from
+    every rule. Put a space back where a sentence, a heading or a skill clearly ends."""
+    for rx, to in GLUE:
+        text = rx.sub(to, text or "")
+    return text
+
+
+REMOTE_TEXT = re.compile(r"\b(?:100%|fully|completely) remote\b|\bremote work available\b|\btelecommuting required\b|\b(?:work (?:mode|type|arrangement)|location)\s*:?\s*(?:usa?\s*[-/]\s*)?remote\b|\blocation\b[^.\n]{0,30}/\s?remote\b|"
+                         r"\bthis (?:role|position) (?:is|will be) (?:fully )?remote\b|#LI-Remote\b|\bremote opportunity\b", re.I)
+
+
+def work_type_from_text(title: str, text: str) -> str | None:
+    """Remote or Hybrid when the title or the text says so outright, for rows whose card did not."""
+    if re.search(r"\bremote\b(?!\s+(sensing|control|access|support|monitoring|desktop|operations))", title or "", re.I) and not re.search(r"hybrid|on-?site", title or "", re.I):
+        return "Remote"
+    if REMOTE_TEXT.search(text or ""):
+        return "Remote"
+    return "Hybrid" if re.search(r"#LI-Hybrid\b", text or "", re.I) else None
+
+
+VISA_LIST = re.compile(r"(?:\bvisas?(?: status| type)?|\bwork (?:authori[sz]ation|status))\s*[:\-\u2013]\s*([^\n;.]{3,120})", re.I)
+
+
+def visa_list_excludes(text: str) -> str | None:
+    """"Visa: USC, GC, H4 EAD" is a list of who may apply. Returns it when it names statuses but not H-1B (or any/all visas)."""
+    for m in VISA_LIST.finditer(text or ""):
+        s = m.group(1)
+        if re.search(r"h-?1|sponsor|transfer|\b(any|all|valid|work)\b", s, re.I):
+            continue
+        if re.search(r"\busc\b|citizen|\bgc\b|green card|\bead\b", s, re.I):
+            return m.group(0).strip()[:70]
+    return None
+
+
+INDIA = re.compile(r"\d\s*LPA\b|\blakhs?\b|\u20b9|\blocation\s*:?\s*[^.\n]{0,25}\b(?:hyderabad|bangalore|bengaluru|pune|chennai|mumbai|noida|gurgaon|gurugram|kolkata)\b", re.I)
+
+
 def parse_work_type(posting: dict) -> str | None:
     wt = (posting.get("work_type") or "").strip().lower()
     loc = (posting.get("location") or "").lower()
@@ -141,6 +189,9 @@ def job_key(company: str, title: str) -> str:
 
 def pay_from_text(text: str) -> str:
     """The first pay figure written in a posting ("Salary Range- $90,000-$110,000 a year"), or ''. For rows whose card had none."""
+    m = re.search(r"minimum salary:?\s*\$?\s?([\d,]{5,})(?:\.\d+)?\D{0,30}maximum salary:?\s*\$?\s?([\d,]{5,})", text or "", re.I)
+    if m:
+        return f"${m.group(1)} - ${m.group(2)} a year"
     for m in re.finditer(r"\$\s?\d[\d,]*(?:\.\d+)?\s?[kK]?(?:\s*/\s*(?:hr|hour|yr|year))?(?:\s*(?:USD)?\s*(?:-|\u2013|\u2014|to)\s*\$?\s?\d[\d,]*(?:\.\d+)?\s?[kK]?)?(?:\s*(?:/\s*(?:hr|hour|yr|year)|an hour|per hour|a year|per year|annually|/hour))?", text or ""):
         s = m.group(0).strip()
         if re.match(r"\s*(?:million|billion|trillion|mm|bn|[mb]\b)", (text or "")[m.end():], re.I):   # "$20.4 billion" is revenue, not pay
@@ -148,7 +199,8 @@ def pay_from_text(text: str) -> str:
         p = parse_pay(s)
         if p and ((p["unit"] == "hour" and 20 <= p["high"] <= 400) or (p["unit"] == "year" and 30000 <= p["high"] <= 900000)):
             return s
-    return ""
+    m = re.search(r"(?:salary|pay|compensation)[^.\n$\d]{0,30}(\d{2,3},\d{3})\s*(?:-|\u2013|to)\s*(\d{2,3},\d{3})(?!\d)", text or "", re.I)   # "Salary Range:105,000-155,000"
+    return f"${m.group(1)} - ${m.group(2)} a year" if m else ""
 
 
 def clean_pay(text: str) -> str:
@@ -184,10 +236,11 @@ def parse_pay(text: str) -> dict | None:
 
 
 def years_required(text: str) -> int | None:
-    """Largest 'N+ years' figure in the text (ignores numbers above 25)."""
+    """Largest 'N+ years' figure in the text (ignores numbers above 25). A range asks for its lower end: "5-10 years" is 5."""
     best = None
-    for m in re.finditer(r"(\d{1,2})\s*\+?\s*(?:(?:-|to|–)\s*(\d{1,2})\s*\+?\s*)?(?:years?|yrs?)\b", text, re.I):
-        n = max(int(m.group(1)), int(m.group(2) or 0))
+    for m in re.finditer(r"(\d{1,2})\s*\+?\s*(?:(?:-|to|–)\s*(\d{1,2})\s*(\+?)\s*)?(?:years?|yrs?)\b", text, re.I):
+        lo, hi = int(m.group(1)), int(m.group(2) or m.group(1))
+        n = max(lo, hi) if m.group(3) else min(lo, hi)   # "8-10+ years" still means 10
         if n <= 25:
             best = n if best is None else max(best, n)
     return best
@@ -221,7 +274,7 @@ CLEARANCE_ALWAYS = [r"\bpublic trust\b", r"\bts/sci\b", r"\btop secret\b"]
 DEFENSE_LOCATIONS = r"annapolis junction|fort meade|ft\.? meade|chantilly|herndon|columbia, md|hanover, md|colorado springs|huntsville|quantico|dahlgren|aberdeen proving|fort belvoir|tampa.{0,20}macdill"
 # "Authorized to work without sponsorship ... welcome to apply" invites, it does not exclude.
 CAP_ONLY = re.compile(r"[^.\n]*\b(?:not|never|unable to|cannot|can't|won't)\b[^.\n]*\bsponsor\w*\b[^.\n]{0,40}\bh-?1b\s+cap\b[^.\n]*|[^.\n]*\bsponsor\w*\b[^.\n]{0,60}\bcap[ -](?:subject|applications?|petitions?)\b[^.\n]*", re.I)
-SCREENING = re.compile(r"[^.\n]*\b(?:pre-?employment|background (?:check|screening)|criminal record|offers? of employment|offer is contingent|post-offer)\b[^.\n]*", re.I)
+SCREENING = re.compile(r"[^.\n]*\b(?:pre-?employment|background (?:check|screening)|criminal record|onboarding|offers? of employment|offer is contingent|post-offer)\b[^.\n]*", re.I)
 WELCOME = re.compile(r"[^.\n]*\b(welcome|encouraged)\b[^.\n]*\bapply\b[^.\n]*|[^.\n]*\bapply\b[^.\n]*\b(welcome|encouraged)\b[^.\n]*", re.I)
 LOCALS_ONLY = r"\blocals? only\b|\blocal (candidates|consultants|profiles) only\b|\bmust be local\b|\bonly locals?\b"
 ID_ASK = r"passport (number|no\.?|copy|details)|\bssn\b|social security (number|no)|date of birth|\bdob\b|driver'?s? licen[cs]e (number|copy)|(visa|i-?94|ead) copy|copy of (your )?(passport|visa|i-?94|ead)"
@@ -280,11 +333,16 @@ def vet(posting: dict, profile: dict, mode: str = "full", seen_links: set | None
             return _skip(res, "Role mismatch", f"title contains '{term}'")
     if mode != "post" and not any(_has(t, tl) for t in profile["title_include"]):
         return _skip(res, "Role mismatch", "title is not a target role")
+    if profile.get("candidate_years", 8) >= 4 and re.search(r"\b(?:engineer|developer|programmer|analyst)\s+(?:i|1)\b(?!\s*(?:/|&|-|to|or)\s*(?:ii|2)\b)", title, re.I):
+        return _skip(res, "Seniority", "level I title")
     t_yrs = years_required(title)
     if t_yrs is not None and t_yrs > profile["max_years_required"]:
         return _skip(res, "Seniority", f"title asks for {t_yrs}+ years (ceiling {profile['max_years_required']})")
 
     # 4. location
+    m = INDIA.search(everything) if mode != "card" else None
+    if m:
+        return _skip(res, "Location", f"the job is in India: '{m.group(0).strip()}'")
     wt = parse_work_type(posting)
     # LinkedIn lists the office city even for remote jobs: "- US Remote" in the title is the workplace then
     # (but "Remote Sensing" is a field).
@@ -347,11 +405,18 @@ def vet(posting: dict, profile: dict, mode: str = "full", seen_links: set | None
     hit = _any_re(profile["auth"]["exclude_patterns"], auth_text)
     if cap_only and not hit:
         res["flags"].append("says it will not sponsor H-1B CAP (new) petitions: confirm it takes transfers")
+    if not hit and str(profile.get("standard_answers", {}).get("requires_sponsorship", "")).lower().startswith("yes"):
+        hit = visa_list_excludes(everything)
     if hit:
         res["sponsorship"] = "Excluded"
         return _skip(res, "Sponsorship / authorization", f"posting says '{hit}'")
     if _any_re(profile["auth"]["match_patterns"], everything):
         res["sponsorship"] = "Verified"
+    if re.search(r"work authori[sz]ation[^.\n]{0,40}without restriction|unrestricted work authori[sz]ation", everything, re.I):
+        res["flags"].append("asks for work authorization without restriction: ask whether an H-1B transfer counts")
+    now_at = [x.strip().lower() for r in profile.get("roles", []) if r.get("end") == "present" for x in re.split(r"[/(]", r.get("employer", "")) if len(x.strip()) > 3]
+    if company and any(company.lower().startswith(x) or x.startswith(company.lower()) for x in now_at):
+        res["flags"].append("your current employer: an internal move, not a transfer")
     flag = _any_re(profile["auth"]["flag_patterns"], everything)
     if flag:
         res["flags"].append(f"mentions '{flag}' (lottery, not transfers): confirm transfer sponsorship")

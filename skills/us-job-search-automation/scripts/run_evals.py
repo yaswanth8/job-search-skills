@@ -245,12 +245,77 @@ def backtest_checks():
     out.append(("dice-w2-only", "a Dice 'Third Party' posting that says W2 only is labelled W2", [] if got_type == "W2" else [str(got_type)]))
     hp = subprocess.run([sys.executable, "-B", str(HERE / "jobrun.py"), "begin", "--help"], capture_output=True, text=True).stdout
     out.append(("begin-help-lists-plan-options", "jobrun begin --help names --hours, --mode, --portals and --apify", [] if all(x in hp for x in ("--hours", "--mode", "--portals", "--apify")) else ["missing"]))
+    out += dec30_checks(d, run)
     docs = [{"op": "set", "path": f"jobs/x{i}", "data": {"company": "A", "desc": "x" * 3000}} for i in range(12)]
     (d / "big.json").write_text(json.dumps([dict(dd["data"], id=f"x{i}", role="r", link=f"https://www.dice.com/job-detail/x{i}", status="Review", source="Dice", spons="Needs Confirmation", reviewReason="ready", fit="High") for i, dd in enumerate(docs)]))
     r = run(HERE / "tracker.py", "ops", d / "big.json", "--out", d / "bigops")
     files = sorted((d).glob("bigops*.json"))
     sizes = [f.stat().st_size for f in files]
     out.append(("ops-chunked-by-size", "ops files stay under about 14 KB so each db_write is a sane size", [] if files and max(sizes) < 15000 else [f"{len(files)} files, sizes {sizes}"]))
+    return out
+
+
+def dec30_checks(d, run):
+    """Misses of the Dec 30 2026 run (Apify + Chrome, last 24 hours), with text from its rows."""
+    import apify_jobs
+    import browser_jobs
+    from jobkit_core import pay_from_text as pft, unglue
+    out = []
+
+    def check(i, why, problems):
+        out.append((i, why, problems))
+
+    row = {"key": "a0e879b713efbfdc", "title": "Java Developer (MMIS)", "url": "https://www.indeed.com/viewjob?jk=a0e879b713efbfdc", "jobUrl": "https://careers.example.com/1", "dateOnIndeed": "2026-12-30T03:06:59.135Z",
+           "expired": False, "employer.name": "Conduent", "location.city": "Remote", "location.admin1Code": "", "location.countryCode": "US", "baseSalary.min": 80080, "baseSalary.max": 104000,
+           "baseSalary.unitOfWork": "YEAR", "jobTypes": {"CF3CP": "Full-time"}, "attributes.DSQF7": "Remote", "description.text": "Java, Spring Boot."}
+    nested = {"key": "b0e879b713efbfdc", "title": "Senior Software Engineer", "url": "https://www.indeed.com/viewjob?jk=b0e879b713efbfdc", "dateOnIndeed": "2026-12-31T00:12:40.803Z", "employer": {"name": "AHOLD"},
+              "location": {"city": "Chicago", "admin1Code": "IL", "countryCode": "US"}, "baseSalary": {"min": 50, "max": 60, "unitOfWork": "HOUR"}, "jobTypes": {}, "description": {"text": "Java. #LI-Hybrid"}}
+    now = dt.datetime(2026, 12, 31, 2, 30, tzinfo=dt.timezone.utc)
+    ps, _ = apify_jobs.convert_items([row, nested], now)
+    a, b = (ps + [{}, {}])[:2]
+    got = [a.get("id"), a.get("company"), a.get("work_type"), a.get("pay"), a.get("age_hours"), a.get("employment_type"), a.get("apply_type"), b.get("company"), b.get("location"), b.get("work_type"), b.get("pay")]
+    check("indeed-actor-row", "rows of the new Indeed Actor convert, dotted or nested", [] if got == ["indeed-a0e879b713efbfdc", "Conduent", "Remote", "$80,080-$104,000/yr", 23.4, "Full-Time", "company_site", "AHOLD", "Chicago, IL", "Hybrid", "$50-$60/hr"] else [str(got)])
+    li = {"id": "4507000001", "url": "https://www.linkedin.com/jobs/view/x-4507000001", "title": "Senior Full-Stack Software Engineer", "companyName": "Now100", "location": "Atlanta, GA", "postedTimeAgo": "2 hours ago", "applyType": "EASY_APPLY",
+          "description": "Senior Full-Stack Software EngineerLocation Atlanta, GA / RemoteEmployment Type Full-TimeCompany CTE. HTML/CSS/JavaScript 2-5 YearsJava/J2EE 5-10 YearsJava Technologies. Minimum Salary: $142,251.00Maximum Salary: $153,720.00VS&Co"}
+    p = apify_jobs.convert_items([li], now)[0][0]
+    fx = load_profile(HERE.parent / "evals" / "fixture_profile.json")
+    r = vet(p, fx, "full", set())
+    check("glued-text", "'RemoteEmployment' and 'YearsJava' are readable: the remote job is not skipped as an office, Java is seen, both ends of the pay are kept",
+          [] if r["action"] == "apply" and "java" in r["reasons"][0] and p["pay"] == "$142,251 - $153,720 a year" else [f"{r['action']} {r['reasons']} {p['pay']}"])
+    keep = "JavaScript, PostgreSQL, GraphQL, Node.js, ASP.NET, GitHub, OpenShift, ReactJS and DevOps"
+    check("unglue-leaves-names", "product names are not split", [] if unglue(keep) == keep else [unglue(keep)])
+    check("pay-no-dollar", "'Salary Range:105,000-155,000' is pay; a headcount is not", [] if pft("Salary Range:105,000-155,000Job") == "$105,000 - $155,000 a year" and pft("serving 100,000 to 200,000 members") == "" else [pft("Salary Range:105,000-155,000Job")])
+    ps = browser_jobs.parse_jobs("Java Fullstack Developer @@ Transcend @@ MISMATCH page Java Fullstack Developer - Remote - Only W2 id 4507506864\nhead: Chicago, IL · 7 hours ago ; Remote ; Full-time\nJava, Spring Boot", {})
+    check("mismatch-title", "the page tool strips '=': a mismatched job is still saved under the title the page showed", [] if ps and ps[0]["title"] == "Java Fullstack Developer - Remote - Only W2" and ps[0]["age_hours"] == 7 else [str(ps)[:200]])
+    f = d / "apify-partial.json"
+    f.write_text(json.dumps({"items": [li], "itemCount": 1, "totalItemCount": 0}) + "\nFetched the last page; no more items remain.")
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        n = len(apify_jobs.load_items(f))
+    check("partial-fetch", "a saved connector file loads with its closing note, and rows fetched mid-run are called out", [] if n == 1 and "PARTIAL" in err.getvalue() else [f"{n} {err.getvalue()}"])
+
+    s = d / "S30"
+    s.mkdir()
+    prof = HERE.parent / "evals" / "fixture_profile.json"
+    r = run(HERE / "jobrun.py", "begin", "--profile", prof, "--out-dir", s, "--hours", "24", "--mode", "save", "--portals", "linkedin,indeed,dice", "--apify", "linkedin,indeed,dice")
+    steps = [x["label"] for x in json.loads((s / "run.json").read_text())["steps"]] if (s / "run.json").exists() else [r.stderr[-200:]]
+    check("portal-names-any-case", "lowercase portal names do not list every portal twice", [] if steps == ["Set-up", "LinkedIn", "Indeed", "Dice", "Recruiter posts", "Report"] else [str(steps)])
+    (s / "apify-indeed.json").write_text(json.dumps({"items": [dict(row, dateOnIndeed=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"))]}))
+    (s / "browser-cards.txt").write_text('["1 cards","|Senior Java Developer|Attune|Chicago, IL (Hybrid)||easy"]')
+    (s / "browser-jobs.txt").write_text(json.dumps(["Senior Java Developer @@ Attune @@ OK id 4507507224\nhead: Chicago, IL · 9 hours ago · 90 applicants ; $125K/yr - $200K/yr ; Hybrid ; Full-time\nhiring: Pat Roe | HR Director\nJava + Spr", "+ing, React, SQL, AWS. 7+ years."]))
+    (s / "posts.txt").write_text(json.dumps(["2 posts", "@@ |Pat Roe|Recruiter|https://www.linkedin.com/in/pat-roe/|1h\nHiring: Senior Full Stack Java Engineer (React)\nLocation: Remote\nDuration: 6 Months Contract\nJava, Spring Boot, React, AWS, 5+ years\ncontacts: pat@example.com"]))
+    r = run(HERE / "jobrun.py", "save", "--profile", prof, "--out-dir", s)
+    rows = {p.stem: json.loads(p.read_text()) for p in (s / "d").glob("*.json")} if (s / "d").exists() else {}
+    lst = json.loads((s / "files.1.json").read_text()) if (s / "files.1.json").exists() else []
+    got = sorted((v.get("source"), v.get("status")) for v in rows.values())
+    probs = [] if [g[1] for g in got] == ["Review"] * 3 and len(lst) == 3 and all(Path(x["file_path"]).is_file() and x["path"].startswith("jobs/") for x in lst) else [f"{got} {len(lst)} {r.stdout[-300:]} {r.stderr[-300:]}"]
+    at = rows.get("li-4507507224", {})
+    probs += [] if at.get("workType") == "Hybrid" and at.get("contactName") == "Pat Roe" and "Spring" in at.get("desc", "") else [str(at)[:200]]
+    (s / "overrides.json").write_text(json.dumps({"li-4507507224": ["skip", "Role mismatch", "test call"]}))
+    run(HERE / "jobrun.py", "save", "--profile", prof, "--out-dir", s)
+    o = json.loads((s / "d" / "li-4507507224.json").read_text())
+    probs += [] if o["status"] == "Skipped" and o["category"] == "Role mismatch" and "test call" in o["notes"] else [f"override: {o.get('status')} {o.get('notes')}"]
+    check("one-save", "jobrun save takes Actor rows, browser jobs and posts together and writes one file per row", probs)
     return out
 
 
@@ -433,17 +498,17 @@ def apify_checks():
     # ---- the calls
     calls = apify_jobs.build_calls(fx, 24, ["LinkedIn", "Indeed", "Dice"], seen={"https://www.linkedin.com/jobs/view/4300000001/"})
     cb = {c_["name"]: c_ for c_ in calls}
-    probs = [] if list(cb) == ["linkedin", "indeed", "indeed-onsite", "dice"] else [f"calls {list(cb)}"]
+    probs = [] if list(cb) == ["linkedin", "indeed", "indeed-onsite-il", "indeed-onsite-mo", "indeed-onsite-wi", "dice"] else [f"calls {list(cb)}"]
     li_in = cb.get("linkedin", {}).get("input", {})
     probs += [] if " OR " in li_in.get("keywords", "") and li_in.get("keywords", "").endswith("remote") and li_in.get("location") == "United States" else [f"linkedin keywords {li_in.get('keywords')!r}"]
     probs += [] if li_in.get("datePosted") == "r86400" and li_in.get("limit") == 25 and li_in.get("skipJobId") == ["4300000001"] else [f"linkedin {li_in.get('datePosted')} {li_in.get('limit')} {li_in.get('skipJobId')}"]
-    in_in, on_in = cb.get("indeed", {}).get("input", {}), cb.get("indeed-onsite", {}).get("input", {})
+    in_in, on_in = cb.get("indeed", {}).get("input", {}), cb.get("indeed-onsite-mo", {}).get("input", {})
     # "Remote" as the location searched LinkedIn and Indeed worldwide (live run: 15 of 20 rows abroad): search the US with the remote filter.
-    probs += [] if in_in.get("location") == "United States" and in_in.get("remoteOnly") is True and in_in.get("boards") == ["indeed"] and in_in.get("searchEmployerBoards") == 0 else [f"indeed {in_in}"]
-    probs += [] if on_in.get("location") == "Illinois\nMissouri\nWisconsin" and not on_in.get("remoteOnly") and on_in.get("results", 99) <= in_in.get("results", 0) else [f"indeed-onsite {on_in}"]
+    probs += [] if in_in == {"country": "us", "title": "java developer", "datePosted": "1", "location": "remote", "limit": 25} else [f"indeed {in_in}"]
+    probs += [] if on_in.get("location") == "Missouri" and on_in.get("limit", 99) <= in_in.get("limit", 0) else [f"indeed-onsite {on_in}"]
     d_in = cb.get("dice", {}).get("input", {})
     probs += [] if d_in.get("searchQueries") == fx["search"]["titles"][:2] and d_in.get("remoteOnly") is True and d_in.get("postedWithinDays") == "ONE" and d_in.get("fetchDescription") is True else [f"dice {d_in}"]
-    probs += [] if "intern" not in in_in.get("excludeTitleKeywords", ["intern"]) and "architect" in in_in.get("excludeTitleKeywords", []) and "intern" in li_in.get("titleExclude", []) else ["Indeed's Actor matches exclusions as substrings: short words like intern or etl must not be sent to it"]
+    probs += [] if "intern" in li_in.get("titleExclude", []) else ["LinkedIn's Actor takes the title exclusions"]
     check("one Actor call per portal, built from the profile", probs, ", ".join(cb))
 
     probs = [f"{c_['name']}: actor {c_['actor']} is not on the free-plan list" for c_ in calls if c_["actor"] not in apify_jobs.FREE_PLAN_ACTORS]
@@ -456,10 +521,10 @@ def apify_checks():
     check("every call is capped and uses a pay-per-result Actor", probs, f"about ${est:.3f} a run")
 
     c72 = {c_["name"]: c_["input"] for c_ in apify_jobs.build_calls(fx, 72, ["LinkedIn", "Indeed", "Dice"])}
-    probs = [] if c72["linkedin"]["datePosted"] == "r604800" and c72["indeed"]["postedWithinHours"] == 72 and c72["dice"]["postedWithinDays"] == "THREE" else [str({k: v.get("datePosted") or v.get("postedWithinHours") or v.get("postedWithinDays") for k, v in c72.items()})]
+    probs = [] if c72["linkedin"]["datePosted"] == "r604800" and c72["indeed"]["datePosted"] == "3" and c72["dice"]["postedWithinDays"] == "THREE" else [str({k: v.get("datePosted") or v.get("postedWithinHours") or v.get("postedWithinDays") for k, v in c72.items()})]
     allp = dict(fx, locations=dict(fx["locations"], onsite_states=sorted(STATES.values())))
     nat = {c_["name"]: c_["input"] for c_ in apify_jobs.build_calls(allp, 24, ["LinkedIn", "Indeed", "Dice"])}
-    probs += [] if list(nat) == ["linkedin", "indeed", "dice"] and "remote" not in nat["linkedin"]["keywords"] and not nat["indeed"].get("remoteOnly") and not nat["dice"].get("remoteOnly") else [f"nationwide {list(nat)} {nat['linkedin']['keywords'][-20:]}"]
+    probs += [] if list(nat) == ["linkedin", "indeed", "dice"] and "remote" not in nat["linkedin"]["keywords"] and nat["indeed"]["location"] == "United States" and not nat["dice"].get("remoteOnly") else [f"nationwide {list(nat)} {nat['linkedin']['keywords'][-20:]}"]
     only = [c_["name"] for c_ in apify_jobs.build_calls(fx, 24, ["Dice"])]
     probs += [] if only == ["dice"] else [f"portals=Dice gave {only}"]
     off = apify_jobs.build_calls(dict(fx, search=dict(fx["search"], apify={"enabled": False})), 24, ["LinkedIn", "Indeed", "Dice"])
@@ -476,7 +541,7 @@ def apify_checks():
                         "--portals", "Indeed,Dice", "--apify", "Indeed,Dice"], capture_output=True, text=True)
     pj = json.loads(r.stdout) if r.returncode == 0 else {}
     probs = [] if r.returncode == 0 else [r.stderr.strip()[-200:]]
-    probs += [] if pj.get("post_searches") == [] and [c_["name"] for c_ in pj.get("apify_calls", [])] == ["indeed", "indeed-onsite", "dice"] else [f"posts {len(pj.get('post_searches', [0]))}, calls {[c_['name'] for c_ in pj.get('apify_calls', [])]}"]
+    probs += [] if pj.get("post_searches") == [] and [c_["name"] for c_ in pj.get("apify_calls", [])] == ["indeed", "indeed-onsite-il", "indeed-onsite-mo", "indeed-onsite-wi", "dice"] else [f"posts {len(pj.get('post_searches', [0]))}, calls {[c_['name'] for c_ in pj.get('apify_calls', [])]}"]
     probs += [] if {s_["portal"] for s_ in pj.get("job_searches", [])} == {"Indeed", "Dice"} and pj.get("browser_page_loads") == 3 else [f"portals {sorted({s_['portal'] for s_ in pj.get('job_searches', [])})}, browser loads {pj.get('browser_page_loads')}"]
     check("plan.py: chosen portals only, no posts with --post-hours 0, browser load count", probs)
 
@@ -543,7 +608,7 @@ def apify_checks():
             _Apify.paths.clear()
             code, text = run(apify_jobs.cmd_run, token_file=str(d / "good"), **kw)
             files = sorted(f.name for f in (d / "items").glob("*.json"))
-            probs = [] if code == 0 and text.count("FETCHED") == 4 and files == ["apify-dice.json", "apify-indeed-onsite.json", "apify-indeed.json", "apify-linkedin.json"] else [f"exit {code}: {text.strip()[:120]} {files}"]
+            probs = [] if code == 0 and text.count("FETCHED") == 6 and files == ["apify-dice.json", "apify-indeed-onsite-il.json", "apify-indeed-onsite-mo.json", "apify-indeed-onsite-wi.json", "apify-indeed.json", "apify-linkedin.json"] else [f"exit {code}: {text.strip()[:120]} {files}"]
             probs += [] if "apify_api_good" not in text and all("apify_api_good" not in f.read_text() for f in (d / "items").glob("*.json")) else ["the token must never be printed or saved"]
             check("run fetches every call with a good token", probs, f"{len(files)} files")
             q = [p_ for p_ in _Apify.paths if "valig~linkedin-jobs-scraper" in p_]

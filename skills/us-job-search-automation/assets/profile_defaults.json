@@ -80,7 +80,9 @@
    "mechanical",
    "caf\u00e9",
    "cafe",
-   "merchandising"
+   "merchandising",
+   "saviynt",
+   "sailpoint"
   ]
  },
  "clearance_patterns": [
@@ -105,7 +107,12 @@
    "not open to .{0,50}visa",
    "~without (current or future |present or future )?(visa )?sponsorship",
    "(us|u\\.s\\.) citizenship (is )?(required|mandatory)",
-   "citizenship (is )?(required|mandatory)"
+   "citizenship (is )?(required|mandatory)",
+   "without (requiring|needing) (any |visa |employer )?sponsorship",
+   "~visa independent",
+   "unable to [^.]{0,40}(provide|offer) sponsorship",
+   "not eligible for (visa )?sponsorship",
+   "unable to provide support or provide sponsorship"
   ],
   "match_patterns": [
    "able to sponsor",
@@ -113,7 +120,9 @@
    "(visa )?sponsorship (is )?(available|provided|offered)",
    "will sponsor",
    "h-?1b (okay|ok|welcome|accepted)",
-   "visa transfers?"
+   "visa transfers?",
+   "(will|may|can) consider sponsoring",
+   "h-?1b[^.]{0,20}transfer"
   ],
   "flag_patterns": [
    "h-?1b lottery",
