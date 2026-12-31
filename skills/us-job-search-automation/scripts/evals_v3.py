@@ -241,12 +241,12 @@ def v3_checks():
     # ------------------------------------------------------------ the dashboard: template, logic in node
     html = DASH.read_text()
     probs = []
-    if "template, version 12" not in html:
-        probs.append("template comment is not version 12")
-    if (ROOT / "assets" / "tracker.version").read_text().strip() != "12":
-        probs.append("tracker.version is not 12")
+    if "template, version 13" not in html:
+        probs.append("template comment is not version 13")
+    if (ROOT / "assets" / "tracker.version").read_text().strip() != "13":
+        probs.append("tracker.version is not 13")
     for needle in ("Resume tailor", "Last run", "Latest 24h", "Schedule", "claude.use(\"sample\")", "claude.use(\"downloads\")", "data/users/", "meta/schedule", "Pay not listed",
-                   "Sort: match score", 'id="bSched"', 'id="bResume"', "Draft follow-up", "Interview prep", "Draft message", "Recruiters", "Compare offers"):
+                   "Sort: match score", 'id="bSched"', 'id="bResume"', "Draft follow-up", "Interview prep", "Draft message", "Who to contact", "Mark contacted", "Recruiters", "Compare offers"):
         if needle not in html:
             probs.append(f"dashboard lacks '{needle}'")
     if "sample:{}" not in html or "downloads:true" not in html:
@@ -282,6 +282,9 @@ res.est = L.payEstimate(pj, pj[5]); res.estFT = L.payEstimate(pj, pj[6]);
 res.follow = [L.followDue({status: "Applied", appliedAt: "2026-11-10"}, "2026-11-21", 7), L.followDue({status: "Applied", appliedAt: "2026-11-10", stage: "Interview"}, "2026-11-21", 7), L.followDue({status: "Applied", appliedAt: "2026-11-18"}, "2026-11-21", 7)];
 const rj = [{role: "Java Dev", company: "A", contactName: "Sam", contactEmail: "sam@v.com, x@y.com", status: "Review"}, {role: "Java Eng", company: "B", contactName: "Sam", contactEmail: "SAM@v.com", status: "Applied", appliedVia: "outreach", appliedAt: "2026-11-20"}, {role: "Dev", company: "C", contactName: "Pat", status: "Review"}, {role: "None", company: "D"}];
 res.rec = L.recruiters(rj).map(r => [r.name, r.n, r.contacted]);
+const wj = [{id: "1", company: "Attune, Inc.", role: "SSE", source: "LinkedIn", contactName: "Pat Roe"}, {id: "2", company: "Attune", role: "FE", source: "LinkedIn"}, {id: "3", company: "Conduent", role: "Java", source: "Dice", contactEmail: "ftadaaa@conduent.com"},
+  {id: "4", company: "Haystack", role: "Java", source: "LinkedIn"}, {id: "5", company: "Pramod K", role: "Java", source: "LinkedIn post", contactName: "Pramod K", contactEmail: "p@v.com"}];
+res.who = wj.map(j => { const w = L.who(j, wj); return [w.co, w.from ? w.from.contactName : "", w.own, w.hidden, w.links.length, w.links.length ? w.links[0][1] : ""]; });
 res.offers = [L.offerValue({kind: "FT", salary: 120000, benefits: 12000}), L.offerValue({kind: "W2", rate: 55, hours: 40, weeks: 50}), L.offerValue({kind: "C2C", rate: 60, hours: 40, weeks: 48, overhead: 12})];
 res.sched = [L.scheduleStatus(null, runs), L.scheduleStatus({enabled: true, everyHours: 12}, runs).slice(0, 24), L.scheduleStatus({enabled: true, everyHours: 12, taskId: "t", pending: true}, runs).slice(0, 14), L.scheduleStatus({enabled: true, everyHours: 24, taskId: "t"}, runs).slice(0, 24)];
 res.prompt = L.tailorPrompt("MY RESUME", {role: "Dev", company: "Co", desc: "Spring"}).includes("RESUME:\nMY RESUME");
@@ -310,6 +313,17 @@ console.log(JSON.stringify(res));
         probs = [] if j["est"].startswith("about $70-$75/hr") and "4 similar" in j["est"] and j["estFT"] == "" else [f"{j['est']!r} {j['estFT']!r}"]
         check("a job with no pay gets a range from similar jobs only when there are 3 or more of the same kind", probs, j["est"])
         check("follow-up due after 7 days with no stage", [] if j["follow"] == [True, False, False] else [str(j["follow"])])
+        rec = "https://www.linkedin.com/search/results/people/?keywords={}%20recruiter&geoUrn=%5B%22103644278%22%5D"
+        want = [["Attune", "Pat Roe", True, False, 3, rec.format("Attune")], ["Attune", "Pat Roe", False, False, 3, rec.format("Attune")], ["Conduent", "", False, False, 3, rec.format("Conduent")],
+                ["Haystack", "", False, True, 0, ""], ["Pramod K", "Pramod K", True, False, 0, ""]]
+        check("who to contact: the named person, one from the company's other job, else LinkedIn links; accommodation inboxes and hidden employers give none", [] if j["who"] == want else [str(j["who"])])
+        from jobkit_extra import who
+        wr = [{"id": "1", "company": "Attune, Inc.", "contactName": "Pat Roe"}, {"id": "2", "company": "Attune"}, {"id": "3", "company": "Conduent"}, {"id": "4", "company": "Haystack"}]
+        got = [(w["company"], (w["from"] or {}).get("contactName", ""), w["hidden"], w["link"]) for w in (who(x, wr) for x in wr)]
+        check("the chat's list and the dashboard agree on who to contact", [] if got == [("Attune", "Pat Roe", False, rec.format("Attune"))] * 2 + [("Conduent", "", False, rec.format("Conduent")), ("Haystack", "", True, "")] else [str(got)])
+        from jobkit_core import extract_contacts
+        got = extract_contacts("Questions? Email jane@acme.com. If you need a reasonable accommodation due to a disability, contact talentteam@acme.com or ftadaaa@acme.com. Call later.")["emails"]
+        check("an address given for accommodation requests is not a recruiter", [] if got == ["jane@acme.com"] else [str(got)])
         check("recruiters are grouped by email, with their roles and last outreach", [] if j["rec"] == [["Pat", 1, ""], ["Sam", 2, "2026-11-20"]] else [str(j["rec"])])
         check("offer values: full-time plus benefits, W2 by paid weeks, C2C less overhead", [] if j["offers"] == [132000, 110000, 101376] else [str(j["offers"])])
         probs = [] if j["sched"][0].startswith("Off") and j["sched"][1].startswith("Saved, waiting") and j["sched"][2].startswith("Change saved") and j["sched"][3].startswith("On: every 24") else [str(j["sched"])]

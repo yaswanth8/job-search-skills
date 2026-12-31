@@ -19,6 +19,7 @@ Collections: `jobs` (one doc per posting), `runs` (one per run), `meta` (docs `s
 | status | New, Review, Queued, Applied, Skipped, Declined |
 | reviewReason | company-site, needs-call, contact or ready (Review only). contact = a recruiter post to answer by email, phone or message. ready = passed every check in a search-and-save run; nothing was submitted |
 | contactName, contactTitle, contactEmail, contactPhone, contactUrl | the recruiter or hiring contact, when the posting or post shows one |
+| contactedAt | when the user pressed *Mark contacted* on a job (YYYY-MM-DD) |
 | appliedVia | "outreach" when the user pressed *I reached out* |
 | ats, claudeCanApply, applyUrl | company-site jobs |
 | category | Skipped only, exactly one of: Stale / duplicate, Clearance, Sponsorship / authorization, Employment type, Location, Seniority, Role mismatch, Stack mismatch, Pay below floor, Application barrier, Spam / duplicate |
@@ -70,3 +71,4 @@ Never delete rows. Declined and Skipped rows are the dedupe memory.
 - **meta/schedule** `{enabled, everyHours, startHour, tz, portals, taskId, pending, pausedUntil}`: written by the dashboard, read by `schedule.py` (`references/schedule.md`).
 - **Template 11** declares `db`, `user`, `sample` (the page asks Claude: resume tailor, drafts, interview prep) and `downloads`. Republish with `tracker.version` 11 to get Last run / Latest 24h, Pay not listed, match-score sort, Recruiters, Offers, Schedule and Resume tailor. A private resume copy lives at `data/users/<id>/resume`.
 - `tracker.py new --run-id <id>`; `tracker.py followups`; `tracker.py insights ROWS` (ROWS = the Applied rows, a list or a `db_query` result; applications under 14 days old with no stage are left out, groups under 5 get no rate); `jobrun.py` does new, check, ops, seen and the run steps in one command.
+- **Template 13**: every open job shows **Who to contact**: the person it names, else someone named on the same company's other job, plus LinkedIn searches for recruiters, hiring managers and people the user may know there. The links come from the company name: nothing is looked up, bought or stored, and each click is the user's.

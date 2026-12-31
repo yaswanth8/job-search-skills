@@ -5,7 +5,7 @@ description: "Runs a US job search end to end: finds fresh postings on LinkedIn,
 
 # US Job Search Automation
 
-Version: 4.3.0 · Source and updates: https://github.com/yaswanth8/job-search-skills
+Version: 4.4.0 · Source and updates: https://github.com/yaswanth8/job-search-skills
 
 **Start, search, save, report.** Two commands do the work: `jobrun.py begin` and `jobrun.py save`. The profile and resume are the only sources of facts: anything else is asked once or skipped, never guessed.
 
@@ -40,7 +40,7 @@ Queued rows first, then new ones. Open the link and confirm title and company. A
 ## 5. Report
 One message, even after a failed run: progress block, the jobs to act on, what was not searched and why, Apify cost, one next step. Offer to change the criteria.
 
-Other requests: unanswered applications `tracker.py followups --days 7`; "what's working?" `tracker.py insights rows.json`; schedule `references/schedule.md`; Saryom `references/saryom.md`; employers and feeds `references/employers-and-feeds.md`; optional Firecrawl checks `references/firecrawl.md` (never LinkedIn, Indeed or Dice); row fields and dashboard `references/tracker-db.md`.
+Other requests: **who to contact** `tracker.py who <jobs file> --limit 5` (read `jobs` with `as_file`; the user sends every message); unanswered applications `tracker.py followups --days 7`; "what's working?" `tracker.py insights rows.json`; schedule `references/schedule.md`; Saryom `references/saryom.md`; employers and feeds `references/employers-and-feeds.md`; optional Firecrawl checks `references/firecrawl.md` (never LinkedIn, Indeed or Dice); row fields and dashboard `references/tracker-db.md`.
 
 ## Safety
 - A block (403, 429, CAPTCHA, "unusual activity", a sign-in wall) stops that portal: no other route, mirror, retry or Firecrawl. Mark it skipped with the reason, give its links, suggest an hour's wait. A plain "page doesn't exist" may be reloaded once.

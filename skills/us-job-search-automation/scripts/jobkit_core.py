@@ -665,10 +665,10 @@ def extract_contacts(text: str) -> dict:
     t = re.sub(r"\s*[\[(]\s*at\s*[\])]\s*", "@", text or "", flags=re.I)
     t = re.sub(r"\s*[\[(]\s*dot\s*[\])]\s*", ".", t, flags=re.I)
     emails = []
-    for e in EMAIL_RE.findall(t):
-        e = e.rstrip(".").lower()
+    for m in EMAIL_RE.finditer(t):
+        e, before = m.group(0).rstrip(".").lower(), re.split(r"[.!?]\s|\n", t[max(0, m.start() - 220):m.start()])[-1]
         # HR mailboxes for disability or accessibility requests are not a recruiter to reach
-        if re.search(r"accomm?odation|accessib|disabilit|^eeo|^ada[._@]|^noreply|^no-reply|^careers?@|^privacy", e):
+        if re.search(r"accomm?odation|accessib|disabilit|^eeo|adaaa@|(^|[._-])ada[._@]|^no-?reply|^careers?@|^privacy", e) or re.search(r"accomm?odation|disabilit", before, re.I):
             continue
         if e not in emails and not e.endswith((".png", ".jpg", ".gif")):
             emails.append(e)

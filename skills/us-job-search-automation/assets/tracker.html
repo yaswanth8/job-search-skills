@@ -1,4 +1,4 @@
-<!-- Job tracker template, version 12. Before publishing, replace {{TRACKER_NAME}} (e.g. "Priya's Job Tracker"), {{OWNER_LINE}} (e.g. "Priya S · Python backend · US citizen") and {{SEARCH_SCOPE}} (one sentence, e.g. "Remote anywhere in the US, or hybrid in Texas."). Publish with capabilities {db:{rules:[{path:"",read:"view",write:"admin"}]}, user:{}, sample:{}, downloads:true}. sample runs Resume tailor and the drafts on the viewer's own Claude; downloads saves the tailored resume. -->
+<!-- Job tracker template, version 13. Before publishing, replace {{TRACKER_NAME}} (e.g. "Priya's Job Tracker"), {{OWNER_LINE}} (e.g. "Priya S · Python backend · US citizen") and {{SEARCH_SCOPE}} (one sentence, e.g. "Remote anywhere in the US, or hybrid in Texas."). Publish with capabilities {db:{rules:[{path:"",read:"view",write:"admin"}]}, user:{}, sample:{}, downloads:true}. sample runs Resume tailor and the drafts on the viewer's own Claude; downloads saves the tailored resume. -->
 <title>{{TRACKER_NAME}}</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
@@ -220,6 +220,8 @@ td .tlink{color:var(--accent)}
 .seg .n{font-family:var(--font-data);font-size:11.5px;opacity:.8}
 .score{font-family:var(--font-data);font-size:12px;border-radius:999px;padding:1px 8px;background:var(--idle-soft);color:var(--idle);white-space:nowrap}
 .score.hi{background:var(--good-soft);color:var(--good)}.score.mid{background:var(--warn-soft);color:var(--warn)}
+.whoto{display:flex;gap:4px 14px;flex-wrap:wrap;align-items:center;font-size:12.5px}
+.whoto a,.contactcell a{color:var(--accent);font-weight:600;text-decoration:none;padding:4px 0}
 .tagline{color:var(--muted);font-size:12.5px;margin:0}
 .modal{position:fixed;inset:0;z-index:40;background:rgba(10,14,20,.55);display:flex;align-items:flex-start;justify-content:center;padding:4vh 12px;overflow:auto}
 .modal[hidden]{display:none}
@@ -312,15 +314,33 @@ td .tlink{color:var(--accent)}
       return "about " + f(q(.25)) + "-" + f(q(.75)) + (u === "hr" ? "/hr" : "/yr") + " (" + v.length + " similar jobs)";
     };
     const followDue = (j, today, days) => j.status === "Applied" && !j.stage && !!j.appliedAt && (new Date(today) - new Date(j.appliedAt.slice(0, 10))) / 864e5 >= (days || 7);
+    // Who to contact about a job: the person it names, else someone named on the same company's other job, plus LinkedIn searches
+    // (recruiters, hiring managers, people you share a connection with). Built from the company name: nothing is looked up or stored.
+    const BAD_MAIL = /accomm?odation|accessib|disabilit|^eeo|adaaa@|(^|[._-])ada[._@]|no-?reply|^privacy/i;
+    const HIDDEN = /^(not stated|confidential|undisclosed|stealth\b.*|haystack|our client|a client of ours|financial sector)$/i;
+    const coName = c => String(c || "").replace(/\(.*?\)/g, " ").replace(/[,.]?\s+(private limited|pvt|inc|llc|l\.l\.c|ltd|corp|corporation|incorporated|limited|pllc|lp)\b\.?.*$/i, "").replace(/\s+/g, " ").trim();
+    const mails = j => String(j.contactEmail || "").split(",").map(x => x.trim()).filter(x => x && !BAD_MAIL.test(x));
+    const named = j => !!(j.contactName || mails(j).length || j.contactPhone);
+    const who = (j, jobs) => {
+      const co = coName(j.company), hidden = !co || HIDDEN.test(co), post = /post/i.test(j.source || "") || (!!j.contactName && j.contactName === j.company);
+      const same = x => x.id !== j.id && coName(x.company).toLowerCase() === co.toLowerCase() && named(x);
+      const from = named(j) ? j : hidden ? null : jobs.find(same) || null;
+      const url = (words, extra) => "https://www.linkedin.com/search/results/people/?keywords=" + encodeURIComponent(words) + extra;
+      const us = "&geoUrn=" + encodeURIComponent('["103644278"]');
+      return { co, hidden, from, own: from === j, links: hidden || post ? [] : [["Recruiters", url(co + " recruiter", us)], ["Hiring managers", url(co + " software engineering manager", us)],
+        ["People you may know", url(co, "&network=" + encodeURIComponent('["F","S"]'))]] };
+    };
     // One row per recruiter: the roles they posted, and when you last reached out.
     const recruiters = jobs => {
       const by = new Map();
       for (const j of jobs) {
-        if (!(j.contactEmail || j.contactName)) continue;
-        const key = (String(j.contactEmail || "").split(",")[0].trim().toLowerCase()) || (String(j.contactName).toLowerCase() + "|" + String(j.company || "").toLowerCase());
-        const r = by.get(key) || { key, name: j.contactName || "", email: String(j.contactEmail || "").split(",")[0].trim(), phone: String(j.contactPhone || "").split(",")[0].trim(), url: j.contactUrl || "", roles: [], contacted: "", n: 0 };
+        const mail = mails(j)[0] || "";
+        if (!(mail || j.contactName)) continue;
+        const key = mail.toLowerCase() || (String(j.contactName).toLowerCase() + "|" + String(j.company || "").toLowerCase());
+        const r = by.get(key) || { key, name: j.contactName || "", email: mail, phone: String(j.contactPhone || "").split(",")[0].trim(), url: j.contactUrl || "", roles: [], contacted: "", n: 0 };
         r.n++; r.roles.push(j.role + (j.company ? " (" + j.company + ")" : ""));
         if (j.status === "Applied" && j.appliedVia === "outreach" && (j.appliedAt || "") > r.contacted) r.contacted = j.appliedAt;
+        if ((j.contactedAt || "") > r.contacted) r.contacted = j.contactedAt;
         by.set(key, r);
       }
       return [...by.values()].sort((a, b) => (a.contacted ? 1 : 0) - (b.contacted ? 1 : 0) || b.n - a.n);
@@ -340,7 +360,7 @@ td .tlink{color:var(--accent)}
       if (sc.pending) return "Change saved. It takes effect at the next scheduled run." + when;
       return "On: every " + sc.everyHours + " hours, saving jobs for you to review. Nothing is applied automatically." + when;
     };
-    return { TECH, RULES, guard, tailorPrompt, hasTerm, inScope, latestRun, payEstimate, followDue, recruiters, offerValue, scheduleStatus };
+    return { TECH, RULES, guard, tailorPrompt, hasTerm, inScope, latestRun, payEstimate, followDue, recruiters, who, mails, offerValue, scheduleStatus };
   })();
   /*logic:end*/
   const STAGES = ["", "Screening", "Interview", "Offer", "Rejected", "Withdrawn", "No response"];
@@ -405,6 +425,7 @@ td .tlink{color:var(--accent)}
   const act = {
     applied: j => save(j.id, { status: "Applied", appliedAt: today(), appliedBy: "you" }, "Marked as applied."),
     reached: j => save(j.id, { status: "Applied", appliedAt: today(), appliedBy: "you", appliedVia: "outreach" }, "Marked as contacted."),
+    contacted: j => save(j.id, { contactedAt: today() }, "Marked as contacted."),
     queue: j => save(j.id, { status: "Queued" }, "Queued. Claude applies on the next run."),
     // Every "Ready to apply" job at once, for a search-and-save run the user is happy with.
     queueAll: async () => { const js = JOBS.filter(isReady); for (const j of js) await save(j.id, { status: "Queued" }, `Queued ${js.length} for Claude.`); },
@@ -433,17 +454,22 @@ td .tlink{color:var(--accent)}
   // Who to reach, in one cell: name, email, phone; or the reason there is none.
   const NO_CONTACT = { "LinkedIn post": "NA: no email or phone in the post; message the poster", LinkedIn: "NA: no hiring team shown on the posting", "LinkedIn Easy Apply": "NA: no hiring team shown; apply through LinkedIn", Indeed: "NA: Indeed hides the employer contact", Dice: "NA: no recruiter or email on the posting" };
   const contactCell = j => {
-    const bits = [j.contactName && `<b>${esc(j.contactName)}</b>`, ...String(j.contactEmail || "").split(",").map(x => x.trim()).filter(Boolean).map(x => `<span class="cc" title="Click to copy" data-copy="${esc(x)}">${esc(x)}</span>`),
+    const bits = [j.contactName && `<b>${esc(j.contactName)}</b>`, ...L.mails(j).map(x => `<span class="cc" title="Click to copy" data-copy="${esc(x)}">${esc(x)}</span>`),
       ...String(j.contactPhone || "").split(",").map(x => x.trim()).filter(Boolean).map(x => `<span class="cc" title="Click to copy" data-copy="${esc(x)}">${esc(x)}</span>`)].filter(Boolean);
     if (bits.length) return bits.join("<br>");
+    const w = L.who(j, JOBS);
+    if (w.links.length && !["Skipped", "Declined"].includes(j.status)) return `<a class="small" href="${esc(w.links[0][1])}" target="_blank" rel="noopener">Find a recruiter ↗</a>`;
     const why = j.contactNote || (j.reviewReason === "company-site" ? "NA: apply on the company site; no recruiter named" : NO_CONTACT[srcName(j)] || "NA: no contact on the posting");
     return `<span class="small">${esc(why)}</span>`; };
   const openBtn = (j, primary) => { const u = safeUrl(j.applyUrl) || safeUrl(j.link); return u ? `<a class="btn ${primary ? "primary" : ""}" href="${esc(u)}" target="_blank" rel="noopener">${j.reviewReason === "contact" ? "Open post" : "Open to apply ↗"}</a>` : ""; };
   function contactBox(j) {
-    if (!j.contactName && !j.contactEmail && !j.contactPhone && !j.contactUrl) return "";
-    const line = (v, label) => String(v || "").split(",").map(x => x.trim()).filter(Boolean).map(x => `<div class="cline"><code>${esc(x)}</code><button class="btn mini" type="button" data-copy="${esc(x)}">Copy ${label}</button></div>`).join("");
-    const prof = safeUrl(j.contactUrl);
-    return `<div class="contact"><div class="who">${esc(j.contactName || "Contact")}${j.contactTitle ? `<small>${esc(j.contactTitle)}</small>` : ""}</div>${line(j.contactEmail, "email")}${line(j.contactPhone, "phone")}${prof ? `<a href="${esc(prof)}" target="_blank" rel="noopener" class="small">LinkedIn profile</a>` : ""}</div>`;
+    const w = L.who(j, JOBS), c = w.from, open = !["Skipped", "Declined"].includes(j.status);
+    if (!c && (!open || !w.links.length)) return w.hidden && open ? `<p class="small">The posting hides the employer, so there is no one to look up. Ask who the client is when you apply.</p>` : "";
+    const line = (v, label) => v.map(x => `<div class="cline"><code>${esc(x)}</code><button class="btn mini" type="button" data-copy="${esc(x)}">Copy ${label}</button></div>`).join("");
+    const prof = c && safeUrl(c.contactUrl), phones = c ? String(c.contactPhone || "").split(",").map(x => x.trim()).filter(Boolean) : [];
+    return `<div class="contact">${c ? `<div class="who">${esc(c.contactName || "Contact")}<small>${esc([c.contactTitle, w.own ? "" : "named on their other job: " + c.role].filter(Boolean).join(" · "))}</small></div>${line(L.mails(c), "email")}${line(phones, "phone")}${prof ? `<a href="${esc(prof)}" target="_blank" rel="noopener" class="small">LinkedIn profile</a>` : ""}` : `<div class="who">Who to contact</div>`}
+      ${open && w.links.length ? `<div class="whoto">${w.links.map(([t, u]) => `<a href="${esc(u)}" target="_blank" rel="noopener">${t} ↗</a>`).join("")}</div>` : ""}
+      ${open && !(j.status === "Review" && j.reviewReason === "contact") ? `<div class="whoto">${SAMPLE ? `<button class="btn mini" type="button" data-a="draftRecruiter" data-id="${esc(j.id)}">Draft message</button>` : ""}${j.contactedAt ? `<span class="small">Contacted ${esc(j.contactedAt)}</span>` : `<button class="btn mini" type="button" data-a="contacted" data-id="${esc(j.id)}" ${dis(j)}>Mark contacted</button>`}</div>` : ""}</div>`;
   }
   function stageSelect(j) {
     return `<select class="stage" data-id="${esc(j.id)}" aria-label="Stage for ${esc(j.company)}" ${dis(j)}>${STAGES.map(s => `<option value="${s}" ${(j.stage || "") === s ? "selected" : ""}>${s || "Awaiting"}</option>`).join("")}</select>`;
@@ -767,13 +793,15 @@ td .tlink{color:var(--accent)}
   }
   const DRAFTS = {
     follow: j => `Write a short, polite follow-up email (under 90 words) from a job candidate who applied to ${j.role} at ${j.company} on ${j.appliedAt} and has not heard back. Ask about the status and restate interest in one sentence. Use only these facts; add no claims about the candidate. Return the email only.\n\nJOB:\n${j.desc || ""}`,
-    recruiter: j => `Write a short message (under 80 words) from a job candidate to a recruiter${j.contactName ? " named " + j.contactName : ""} who posted ${j.role}${j.company ? " at " + j.company : ""}. Say the candidate is interested, ask for the next step, and offer to send a resume. Use only what the posting says; add no claims about the candidate. Return the message only.\n\nPOST:\n${j.desc || j.notes || ""}`,
+    recruiter: j => { const w = L.who(j, JOBS), me = document.querySelector(".eyebrow").textContent.trim(), h1b = /h-?1b/i.test(me) && j.spons !== "Verified";
+      return `Write a message (under 80 words) from a job candidate to ${w.from && w.from.contactName ? w.from.contactName : "a recruiter or hiring manager"} about ${j.role}${w.hidden ? "" : " at " + j.company}. ${j.status === "Applied" ? `The candidate applied on ${j.appliedAt}: say so and ask who is handling it.` : "Say the candidate is interested, ask for the next step, and offer to send a resume."}${h1b ? " Ask in one plain sentence whether the role accepts an H-1B transfer." : ""} Name one requirement from the posting. The only facts about the candidate are in CANDIDATE; add no others, and no years or skills that are not there. Then a line with only --- and a LinkedIn connection note under 190 characters saying the same.\n\nCANDIDATE: ${me}\n\nPOSTING:\n${j.desc || j.notes || ""}`; },
     prep: j => `Prepare a one-page interview prep for ${j.role} at ${j.company}: the six questions most likely to be asked from this posting, and for each one a line on what to show from the candidate's own experience. Use only the posting and the resume below; mark anything the resume does not cover as a gap to prepare, and do not invent experience.\n\nPOSTING:\n${j.desc || ""}\n\nRESUME:\n${RESUME || "(not saved yet)"}`,
   };
+  const withNote = t => { const [m, n] = split(t); return [m, n ? "Short version for a LinkedIn connection note: " + n : ""]; };
   async function draftFlow(kind, j) {
     if (!SAMPLE) return toast("Drafts need this page open on claude.ai.");
     openModal("Drafting…", `<p class="banner info">Claude is drafting. Nothing is sent: you copy it and send it yourself.</p>`);
-    try { result({ follow: "Follow-up", recruiter: "Message to recruiter", prep: "Interview prep" }[kind] + " · " + j.company, await ask(DRAFTS[kind](j)), "", "", kind + "-" + j.company.replace(/\W+/g, "-").toLowerCase()); }
+    try { result({ follow: "Follow-up", recruiter: "Message to recruiter", prep: "Interview prep" }[kind] + " · " + j.company, ...(kind === "recruiter" ? withNote(await ask(DRAFTS[kind](j))) : [await ask(DRAFTS[kind](j)), ""]), "", kind + "-" + j.company.replace(/\W+/g, "-").toLowerCase()); }
     catch (e) { openModal("Draft", `<p class="banner bad">${esc(claudeErr(e))}</p>`); }
   }
   function scheduleModal() {
@@ -784,7 +812,7 @@ td .tlink{color:var(--accent)}
       <div class="row2">${opt("0", "Off")}${opt("12", "Every 12 hours")}${opt("24", "Every 24 hours")}</div>
       <div class="row2"><label>First run at <select id="sHour">${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${(sc.startHour ?? 7) === h ? "selected" : ""}>${(h % 12 || 12) + (h < 12 ? " am" : " pm")}</option>`).join("")}</select> (${esc(tz)})</label></div>
       <div class="row2">${["LinkedIn", "Indeed", "Dice"].map(p => `<label><input type="checkbox" name="sp" value="${p}" ${ports.includes(p) ? "checked" : ""}> ${p}</label>`).join("")}</div>
-      <p class="small">Cost on Apify's free $5 a month: about 6 cents a run, so every 24 hours is about $1.80 a month and every 12 hours about $3.60. Google Jobs is left out of schedules (its Actor needs a 50-cent spend cap); ask for it in a chat run.</p>
+      <p class="small">Cost on Apify's free $5 a month: about 5 cents a run, so every 24 hours is about $1.50 a month and every 12 hours about $3. Google Jobs is left out of schedules (its Actor needs a 50-cent spend cap); ask for it in a chat run.</p>
       <div class="row2"><button class="btn primary" type="button" data-m="saveSched" ${canWrite ? "" : "disabled"}>Save schedule</button><span class="small" id="schedMsg"></span></div>`);
   }
   async function saveSched() {

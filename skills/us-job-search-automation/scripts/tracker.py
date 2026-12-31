@@ -48,7 +48,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from jobkit_core import CATEGORIES, STATES, classify_ats, clean_pay, job_key, load_profile, pay_from_text  # noqa: E402
-from jobkit_extra import desc_fingerprint, find_duplicates, followups as _followups, insights as _insights  # noqa: E402
+from jobkit_extra import desc_fingerprint, find_duplicates, followups as _followups, insights as _insights, who as _who  # noqa: E402
 
 STATUSES = ["New", "Review", "Queued", "Applied", "Skipped", "Declined"]
 STAGES = ["", "Screening", "Interview", "Offer", "Rejected", "Withdrawn", "No response"]
@@ -166,6 +166,25 @@ def cmd_followups(a):
     print(f"| Days | Company | Role | Next |\n|---|---|---|---|")
     for r in out[:a.limit]:
         print(f"| {r['days']} | {r['company']} | {r['role']} | {r['advice']} |")
+
+
+def cmd_who(a):
+    """Who to contact for the best open jobs. ROWS: a list, or the file `db_list jobs` saved with as_file."""
+    t = Path(a.rows).read_text(encoding="utf-8").strip()
+    try:
+        raw = json.loads(t)
+        raw = raw if isinstance(raw, list) else raw.get("docs") or raw.get("items") or [raw]
+    except ValueError:
+        raw = [json.loads(line) for line in t.splitlines() if line.startswith("{")]
+    rows = [dict(r.get("data", r), id=r.get("id") or r.get("data", {}).get("id")) for r in raw]
+    todo = sorted((r for r in rows if r.get("status") in ("Review", "Queued", "Applied") and not r.get("contactedAt") and r.get("appliedVia") != "outreach"
+                   and not r.get("stage")), key=lambda r: -(r.get("score") or 0))
+    print("| Match | Company | Role | Contact |\n|---|---|---|---|")
+    for r in todo[:a.limit]:
+        w = _who(r, rows)
+        c = w["from"]
+        cell = " · ".join(x for x in (c.get("contactName"), c.get("contactEmail"), c.get("contactPhone")) if x) if c else "employer hidden: ask who the client is" if w["hidden"] else f"[find a recruiter]({w['link']})"
+        print(f"| {r.get('score') or ''} | {r.get('company')} | {r.get('role')} | {cell} |")
 
 
 def cmd_insights(a):
@@ -567,6 +586,7 @@ if __name__ == "__main__":
     s = sub.add_parser("id"); s.add_argument("link")
     s = sub.add_parser("new"); s.add_argument("decisions"); s.add_argument("postings"); s.add_argument("--out", required=True); s.add_argument("--save", action="store_true"); s.add_argument("--run-id", default="", help="the run doc's id: rows carry it so the dashboard's Last run filter works")
     s = sub.add_parser("followups"); s.add_argument("rows"); s.add_argument("--days", type=int, default=7); s.add_argument("--close-after", type=int, default=21); s.add_argument("--today"); s.add_argument("--limit", type=int, default=15)
+    s = sub.add_parser("who", help="who to contact for the best open jobs"); s.add_argument("rows"); s.add_argument("--limit", type=int, default=5)
     s = sub.add_parser("insights"); s.add_argument("rows"); s.add_argument("--today")
     s = sub.add_parser("writes"); s.add_argument("docs"); s.add_argument("--dir", required=True); s.add_argument("--update", action="store_true")
     s = sub.add_parser("ops"); s.add_argument("docs"); s.add_argument("--out", required=True); s.add_argument("--seen")
@@ -591,4 +611,4 @@ if __name__ == "__main__":
     if a.cmd == "id":
         print(doc_id(a.link))
     else:
-        {"new": cmd_new, "writes": cmd_writes, "ops": cmd_ops, "seen": cmd_seen, "check": cmd_check, "table": cmd_table, "criteria": cmd_criteria, "run": cmd_run, "since": cmd_since, "followups": cmd_followups, "insights": cmd_insights}[a.cmd](a)
+        {"new": cmd_new, "writes": cmd_writes, "ops": cmd_ops, "seen": cmd_seen, "check": cmd_check, "table": cmd_table, "criteria": cmd_criteria, "run": cmd_run, "since": cmd_since, "followups": cmd_followups, "insights": cmd_insights, "who": cmd_who}[a.cmd](a)

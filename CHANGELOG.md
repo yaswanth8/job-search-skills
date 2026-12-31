@@ -2,6 +2,15 @@
 
 Newest first. Mark a release **Requires new instructions** when its scripts depend on the new SKILL.md.
 
+## 4.4.0 (2026-12-31)
+**Who to contact**, on every open job of the dashboard (template 13; accept the dashboard refresh to get it).
+- The person the posting names, else someone named on the same company's other job. Otherwise one-click LinkedIn searches: the company's US recruiters, its hiring managers, and people you may know there. No account, credits or stored profiles.
+- **Draft message** on every job, not only recruiter posts: it names one requirement, says you applied when you did, asks about an H-1B transfer when your header line says H-1B and the posting is silent, and adds a short version for a connection note. You send it.
+- **Mark contacted** records the date; the Recruiters tab uses it.
+- In the chat: `tracker.py who <jobs file>` lists the best open jobs and who to contact.
+- Fixed: a disability-accommodation inbox was saved as a job's contact.
+- 3 new checks: 292 in all.
+
 ## 4.3.0 (2026-12-30) **Requires new instructions**
 Back-test of a live 24-hour run on Dec 30 (Apify, Claude in Chrome and the built-in browser: 65 new rows, 26 to review). Every miss is now a check.
 

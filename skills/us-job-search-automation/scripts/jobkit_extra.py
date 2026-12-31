@@ -4,6 +4,7 @@ follow-ups. Pure functions, back-tested in evals_v3.py."""
 import datetime as dt
 import hashlib
 import re
+from urllib.parse import quote
 
 # ---------------------------------------------------------------- match score
 
@@ -136,6 +137,25 @@ def followups(rows: list, today: str, days: int = 7, close_after: int = 21) -> l
 
 
 POSITIVE = ("Screening", "Interview", "Offer")
+
+
+BAD_MAIL = re.compile(r"accomm?odation|accessib|disabilit|^eeo|adaaa@|(^|[._-])ada[._@]|no-?reply|^privacy", re.I)
+HIDDEN = re.compile(r"^(not stated|confidential|undisclosed|stealth\b.*|haystack|our client|a client of ours|financial sector)$", re.I)
+
+
+def co_name(company: str) -> str:
+    s = re.sub(r"\(.*?\)", " ", company or "")
+    return re.sub(r"\s+", " ", re.sub(r"[,.]?\s+(private limited|pvt|inc|llc|l\.l\.c|ltd|corp|corporation|incorporated|limited|pllc|lp)\b\.?.*$", "", s, flags=re.I)).strip()
+
+
+def who(row: dict, rows: list) -> dict:
+    """The dashboard's "Who to contact", for the chat: a named person, else one from the company's other row, else a search link."""
+    co = co_name(row.get("company"))
+    named = lambda r: bool(r.get("contactName") or r.get("contactPhone") or (r.get("contactEmail") and not BAD_MAIL.search(r["contactEmail"])))
+    hidden = not co or bool(HIDDEN.match(co))
+    src = row if named(row) else None if hidden else next((r for r in rows if r.get("id") != row.get("id") and co_name(r.get("company")).lower() == co.lower() and named(r)), None)
+    link = "" if hidden else "https://www.linkedin.com/search/results/people/?keywords=" + quote(co + " recruiter") + "&geoUrn=" + quote('["103644278"]')
+    return {"company": co, "hidden": hidden, "from": src, "link": link}
 
 
 def insights(rows: list, today: str, settle: int = 14, min_group: int = 5) -> dict:
