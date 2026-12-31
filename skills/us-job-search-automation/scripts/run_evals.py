@@ -246,12 +246,38 @@ def backtest_checks():
     hp = subprocess.run([sys.executable, "-B", str(HERE / "jobrun.py"), "begin", "--help"], capture_output=True, text=True).stdout
     out.append(("begin-help-lists-plan-options", "jobrun begin --help names --hours, --mode, --portals and --apify", [] if all(x in hp for x in ("--hours", "--mode", "--portals", "--apify")) else ["missing"]))
     out += dec30_checks(d, run)
+    out += dec31_checks(fx)
     docs = [{"op": "set", "path": f"jobs/x{i}", "data": {"company": "A", "desc": "x" * 3000}} for i in range(12)]
     (d / "big.json").write_text(json.dumps([dict(dd["data"], id=f"x{i}", role="r", link=f"https://www.dice.com/job-detail/x{i}", status="Review", source="Dice", spons="Needs Confirmation", reviewReason="ready", fit="High") for i, dd in enumerate(docs)]))
     r = run(HERE / "tracker.py", "ops", d / "big.json", "--out", d / "bigops")
     files = sorted((d).glob("bigops*.json"))
     sizes = [f.stat().st_size for f in files]
     out.append(("ops-chunked-by-size", "ops files stay under about 14 KB so each db_write is a sane size", [] if files and max(sizes) < 15000 else [f"{len(files)} files, sizes {sizes}"]))
+    return out
+
+
+def dec31_checks(fx):
+    """Wordings that had to be corrected by hand after the 12-hour run on Dec 31 2026, each with a near miss that must still pass."""
+    base = {"id": "li-1", "title": "Senior Java Developer", "company": "Acme", "age_hours": 1}
+    text = "Java, Spring Boot, React, AWS, microservices and REST. 5+ years. "
+
+    def cat(extra, location="United States (Remote)", wt="Remote"):
+        r = vet(dict(base, location=location, work_type=wt, description=text + extra), fx, "full")
+        return r["category"] if r["action"] == "skip" else r["action"]
+    auth = "Sponsorship / authorization"
+    refuse = ["Role can be filled by a candidate requiring sponsorship: No", "This role is not able to offer visa transfer or sponsorship now or in the future.",
+              "The candidate must be a United States of America Citizen per the ITAR Requirements.", "Candidates must be United States citizens."]
+    fine = ["Role can be filled by a candidate requiring sponsorship: Yes", "We are able to offer visa transfer or sponsorship.",
+            "Applicants must be a United States citizen or hold a valid work visa.", "Our clients are United States citizens and businesses."]
+    out = [("refusal-wordings", "four ways of refusing sponsorship seen on Dec 31 are skipped", [f"{cat(x)}: {x}" for x in refuse if cat(x) != auth]),
+           ("refusal-near-misses", "similar sentences that don't refuse are kept", [f"{cat(x)}: {x}" for x in fine if cat(x) == auth])]
+    remote = ["This role can be based out of one of our offices, or remotely within the United States.", "You may work remotely from anywhere in the US."]
+    office = ["Hybrid schedule, 3 days/week in our Austin office and 2 days/week remotely.", "Troubleshoot servers remotely.", "You may not work remotely from the US."]
+    out.append(("remotely-in-the-us", "an office city is not a location skip when the posting allows working remotely in the US", [f"{cat(x, 'Austin, TX', None)}: {x}" for x in remote if cat(x, "Austin, TX", None) == "Location"]))
+    out.append(("remotely-part-time", "part-week remote and 'remotely' as an adverb of the work still count as an office job", [f"{cat(x, 'Austin, TX', None)}: {x}" for x in office if cat(x, "Austin, TX", None) != "Location"]))
+    lab = [(x, vet(dict(base, title=x, location="Dublin, CA", work_type=None, description=text + "This position may be performed remotely anywhere within the United States."), fx, "full")) for x in ("HYBRID- Java Engineer II", "Java Developer (Onsite)", "Java Developer, Hybrid Cloud")]
+    out.append(("title-workplace-label", "a Hybrid or On-site label in the title beats remote boilerplate; 'Hybrid Cloud' is not a label",
+                [f"{x}: {r['category'] or r['action']}" for x, r in lab if (r["category"] == "Location") != ("Cloud" not in x)]))
     return out
 
 

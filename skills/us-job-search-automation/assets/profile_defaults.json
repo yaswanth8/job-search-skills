@@ -112,7 +112,10 @@
    "~visa independent",
    "unable to [^.]{0,40}(provide|offer) sponsorship",
    "not eligible for (visa )?sponsorship",
-   "unable to provide support or provide sponsorship"
+   "unable to provide support or provide sponsorship",
+   "requiring (visa )?sponsorship_[:?]_no~",
+   "not able to (provide|offer|support) [^.]{0,40}(sponsor|visa transfer)",
+   "must be (a )?united states (of america )?citizens?~(?!_or (a )?(hold|have|possess|be|valid|authorized|visa))"
   ],
   "match_patterns": [
    "able to sponsor",

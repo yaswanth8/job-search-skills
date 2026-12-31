@@ -276,6 +276,8 @@ DEFENSE_LOCATIONS = r"annapolis junction|fort meade|ft\.? meade|chantilly|herndo
 CAP_ONLY = re.compile(r"[^.\n]*\b(?:not|never|unable to|cannot|can't|won't)\b[^.\n]*\bsponsor\w*\b[^.\n]{0,40}\bh-?1b\s+cap\b[^.\n]*|[^.\n]*\bsponsor\w*\b[^.\n]{0,60}\bcap[ -](?:subject|applications?|petitions?)\b[^.\n]*", re.I)
 SCREENING = re.compile(r"[^.\n]*\b(?:pre-?employment|background (?:check|screening)|criminal record|onboarding|offers? of employment|offer is contingent|post-offer)\b[^.\n]*", re.I)
 WELCOME = re.compile(r"[^.\n]*\b(welcome|encouraged)\b[^.\n]*\bapply\b[^.\n]*|[^.\n]*\bapply\b[^.\n]*\b(welcome|encouraged)\b[^.\n]*", re.I)
+# "remotely within the United States" is a remote job; "2 days/week remotely" and "troubleshoot remotely" are not.
+REMOTELY_US = re.compile(r"(?<!not work )\bremotely\s+(?:from\s+)?(?:anywhere\s+)?(?:within|in|across|from)\s+(?:the\s+)?(?:continental\s+)?(?:US\b|USA\b|U\.S\.|United States)", re.I)
 LOCALS_ONLY = r"\blocals? only\b|\blocal (candidates|consultants|profiles) only\b|\bmust be local\b|\bonly locals?\b"
 ID_ASK = r"passport (number|no\.?|copy|details)|\bssn\b|social security (number|no)|date of birth|\bdob\b|driver'?s? licen[cs]e (number|copy)|(visa|i-?94|ead) copy|copy of (your )?(passport|visa|i-?94|ead)"
 
@@ -349,6 +351,9 @@ def vet(posting: dict, profile: dict, mode: str = "full", seen_links: set | None
     if wt is None and re.search(r"\bremote\b(?!\s+(sensing|control|access|support|monitoring|desktop|operations))", title, re.I) \
             and not re.search(r"hybrid|on-?site", title, re.I):
         wt = "Remote"
+    label = re.search(r"^\W*(hybrid|on-?site)\s*[-\u2013:|)]|[-\u2013|(,]\s*(hybrid|on-?site)\s*\)?\s*$", title, re.I)
+    if wt is None and label:   # the employer's own label, whatever the boilerplate says
+        wt = "Hybrid" if "hybrid" in label.group(0).lower() else "On-site"
     states = parse_states(location)
     res_m = re.search(r"\b([A-Z]{2})\s+[Rr]esident", title + " " + desc) or re.search(
         r"(?:must be|candidates must be)\s+(?:a\s+)?([A-Za-z]+)\s+residents?", title + " " + desc, re.I)
@@ -365,7 +370,7 @@ def vet(posting: dict, profile: dict, mode: str = "full", seen_links: set | None
             res["flags"].append("work location state unclear")
     if wt is None:
         res["flags"].append("work type not stated")
-        if states and not (set(states) & set(profile["locations"]["onsite_states"])) and mode in ("full", "post") and not re.search(r"\bremote\b|telecommut|work from home|\bwfh\b", desc, re.I):
+        if states and not (set(states) & set(profile["locations"]["onsite_states"])) and mode in ("full", "post") and not re.search(r"\bremote\b|telecommut|work from home|\bwfh\b", desc, re.I) and not REMOTELY_US.search(desc):
             return _skip(res, "Location", f"office in {', '.join(states)} and remote not mentioned")
 
     # 5. pay floor (from the card or posting pay field)
