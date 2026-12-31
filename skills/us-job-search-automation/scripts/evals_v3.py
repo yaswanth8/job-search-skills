@@ -241,10 +241,10 @@ def v3_checks():
     # ------------------------------------------------------------ the dashboard: template, logic in node
     html = DASH.read_text()
     probs = []
-    if "template, version 13" not in html:
-        probs.append("template comment is not version 13")
-    if (ROOT / "assets" / "tracker.version").read_text().strip() != "13":
-        probs.append("tracker.version is not 13")
+    if "template, version 14" not in html:
+        probs.append("template comment is not version 14")
+    if (ROOT / "assets" / "tracker.version").read_text().strip() != "14":
+        probs.append("tracker.version is not 14")
     for needle in ("Resume tailor", "Last run", "Latest 24h", "Schedule", "claude.use(\"sample\")", "claude.use(\"downloads\")", "data/users/", "meta/schedule", "Pay not listed",
                    "Sort: match score", 'id="bSched"', 'id="bResume"', "Draft follow-up", "Interview prep", "Draft message", "Who to contact", "Mark contacted", "Recruiters", "Compare offers"):
         if needle not in html:
@@ -285,6 +285,10 @@ res.rec = L.recruiters(rj).map(r => [r.name, r.n, r.contacted]);
 const wj = [{id: "1", company: "Attune, Inc.", role: "SSE", source: "LinkedIn", contactName: "Pat Roe"}, {id: "2", company: "Attune", role: "FE", source: "LinkedIn"}, {id: "3", company: "Conduent", role: "Java", source: "Dice", contactEmail: "ftadaaa@conduent.com"},
   {id: "4", company: "Haystack", role: "Java", source: "LinkedIn"}, {id: "5", company: "Pramod K", role: "Java", source: "LinkedIn post", contactName: "Pramod K", contactEmail: "p@v.com"}];
 res.who = wj.map(j => { const w = L.who(j, wj); return [w.co, w.from ? w.from.contactName : "", w.own, w.hidden, w.links.length, w.links.length ? w.links[0][1] : ""]; });
+const aj = [["old", {status: "Review", foundAt: "2026-11-06"}], ["day14", {status: "Review", foundAt: "2026-11-07"}], ["restored", {status: "Review", foundAt: "2026-10-01", restoredAt: "2026-11-20"}],
+  ["contacted", {status: "Review", foundAt: "2026-10-01", contactedAt: "2026-11-15"}], ["queued", {status: "Queued", foundAt: "2026-10-01"}], ["applied", {status: "Applied", foundAt: "2026-10-01"}], ["skipped", {status: "Skipped", foundAt: "2026-10-01"}],
+  ["nodate", {status: "Review"}], ["new", {status: "New", foundAt: "2026-10-01"}]];
+res.arch = aj.filter(([, r]) => L.archived(r, now)).map(([k]) => k); res.archRows = aj;
 res.offers = [L.offerValue({kind: "FT", salary: 120000, benefits: 12000}), L.offerValue({kind: "W2", rate: 55, hours: 40, weeks: 50}), L.offerValue({kind: "C2C", rate: 60, hours: 40, weeks: 48, overhead: 12})];
 res.sched = [L.scheduleStatus(null, runs), L.scheduleStatus({enabled: true, everyHours: 12}, runs).slice(0, 24), L.scheduleStatus({enabled: true, everyHours: 12, taskId: "t", pending: true}, runs).slice(0, 14), L.scheduleStatus({enabled: true, everyHours: 24, taskId: "t"}, runs).slice(0, 24)];
 res.prompt = L.tailorPrompt("MY RESUME", {role: "Dev", company: "Co", desc: "Spring"}).includes("RESUME:\nMY RESUME");
@@ -324,6 +328,11 @@ console.log(JSON.stringify(res));
         from jobkit_core import extract_contacts
         got = extract_contacts("Questions? Email jane@acme.com. If you need a reasonable accommodation due to a disability, contact talentteam@acme.com or ftadaaa@acme.com. Call later.")["emails"]
         check("an address given for accommodation requests is not a recruiter", [] if got == ["jane@acme.com"] else [str(got)])
+        from jobkit_extra import archived
+        want = ["old", "new"]
+        check("only review jobs idle for more than 14 days are archived; queued, applied, contacted and restored ones stay", [] if j["arch"] == want else [str(j["arch"])])
+        got = [k for k, r_ in j["archRows"] if archived(r_, "2026-11-21")]
+        check("the chat and the dashboard agree on what is archived", [] if got == want else [str(got)])
         check("recruiters are grouped by email, with their roles and last outreach", [] if j["rec"] == [["Pat", 1, ""], ["Sam", 2, "2026-11-20"]] else [str(j["rec"])])
         check("offer values: full-time plus benefits, W2 by paid weeks, C2C less overhead", [] if j["offers"] == [132000, 110000, 101376] else [str(j["offers"])])
         probs = [] if j["sched"][0].startswith("Off") and j["sched"][1].startswith("Saved, waiting") and j["sched"][2].startswith("Change saved") and j["sched"][3].startswith("On: every 24") else [str(j["sched"])]

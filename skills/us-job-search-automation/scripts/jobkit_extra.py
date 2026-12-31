@@ -28,6 +28,20 @@ GHOST_RE = re.compile(r"\b(evergreen|ongoing (?:recruitment|hiring)|continuous(?
                       r"future (?:opportunities|openings|roles)|pipeline of (?:candidates|talent)|general application|always hiring)\b", re.I)
 
 
+ARCHIVE_DAYS = 14
+
+
+def archived(row: dict, today: str) -> bool:
+    """A review job nobody acted on for 14 days: the dashboard shows it under Archived (same rule as L.archived in tracker.html)."""
+    days = [str(row[k])[:10] for k in ("foundAt", "restoredAt", "contactedAt", "tailoredAt") if row.get(k)]
+    if row.get("status") not in ("Review", "New") or not days:
+        return False
+    try:
+        return (dt.date.fromisoformat(today) - dt.date.fromisoformat(max(days))).days > ARCHIVE_DAYS
+    except ValueError:
+        return False
+
+
 def ghost_flags(text: str, age_hours=None) -> list:
     """Signals that a posting may not be a real, open role. Flags only: a person decides."""
     out = []

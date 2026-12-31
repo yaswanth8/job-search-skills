@@ -48,7 +48,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from jobkit_core import CATEGORIES, STATES, classify_ats, clean_pay, job_key, load_profile, pay_from_text  # noqa: E402
-from jobkit_extra import desc_fingerprint, find_duplicates, followups as _followups, insights as _insights, who as _who  # noqa: E402
+from jobkit_extra import archived, desc_fingerprint, find_duplicates, followups as _followups, insights as _insights, who as _who  # noqa: E402
 
 STATUSES = ["New", "Review", "Queued", "Applied", "Skipped", "Declined"]
 STAGES = ["", "Screening", "Interview", "Offer", "Rejected", "Withdrawn", "No response"]
@@ -178,7 +178,7 @@ def cmd_who(a):
         raw = [json.loads(line) for line in t.splitlines() if line.startswith("{")]
     rows = [dict(r.get("data", r), id=r.get("id") or r.get("data", {}).get("id")) for r in raw]
     todo = sorted((r for r in rows if r.get("status") in ("Review", "Queued", "Applied") and not r.get("contactedAt") and r.get("appliedVia") != "outreach"
-                   and not r.get("stage")), key=lambda r: -(r.get("score") or 0))
+                   and not r.get("stage") and not archived(r, today())), key=lambda r: -(r.get("score") or 0))
     print("| Match | Company | Role | Contact |\n|---|---|---|---|")
     for r in todo[:a.limit]:
         w = _who(r, rows)

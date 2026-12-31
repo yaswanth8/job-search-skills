@@ -2,6 +2,17 @@
 
 Newest first. Mark a release **Requires new instructions** when its scripts depend on the new SKILL.md.
 
+## 4.5.0 (2026-12-31)
+**Old jobs archive themselves** (dashboard template 14; accept the dashboard refresh to get it).
+- A job waiting for you with no action for 14 days moves from **Needs you** to **Archived**, best matches first. Restore brings it back for 14 more days. Queued and Applied jobs never move; marking a recruiter contacted or tailoring a resume restarts the clock.
+- Nothing is deleted or rewritten: the dashboard works it out from each job's dates, so it needs no run, and archived and skipped jobs still stop reposts.
+- The header, All jobs and filter counts show active jobs. **Everything** still lists every row. "Let Claude apply to all" leaves archived jobs out, and so does `tracker.py who`.
+
+**Vetting**, from a live 12-hour run on Dec 31
+- Now read as refusals: "requiring sponsorship: No", "not able to offer visa transfer or sponsorship", "must be a United States (of America) citizen".
+- "Remotely within the United States" is a remote job even when the listing shows an office city. A Hybrid or On-site label in the title still wins.
+- 7 new checks: 299 in all.
+
 ## 4.4.0 (2026-12-31)
 **Who to contact**, on every open job of the dashboard (template 13; accept the dashboard refresh to get it).
 - The person the posting names, else someone named on the same company's other job. Otherwise one-click LinkedIn searches: the company's US recruiters, its hiring managers, and people you may know there. No account, credits or stored profiles.

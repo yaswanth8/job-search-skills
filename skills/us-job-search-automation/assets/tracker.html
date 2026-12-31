@@ -1,4 +1,4 @@
-<!-- Job tracker template, version 13. Before publishing, replace {{TRACKER_NAME}} (e.g. "Priya's Job Tracker"), {{OWNER_LINE}} (e.g. "Priya S · Python backend · US citizen") and {{SEARCH_SCOPE}} (one sentence, e.g. "Remote anywhere in the US, or hybrid in Texas."). Publish with capabilities {db:{rules:[{path:"",read:"view",write:"admin"}]}, user:{}, sample:{}, downloads:true}. sample runs Resume tailor and the drafts on the viewer's own Claude; downloads saves the tailored resume. -->
+<!-- Job tracker template, version 14. Before publishing, replace {{TRACKER_NAME}} (e.g. "Priya's Job Tracker"), {{OWNER_LINE}} (e.g. "Priya S · Python backend · US citizen") and {{SEARCH_SCOPE}} (one sentence, e.g. "Remote anywhere in the US, or hybrid in Texas."). Publish with capabilities {db:{rules:[{path:"",read:"view",write:"admin"}]}, user:{}, sample:{}, downloads:true}. sample runs Resume tailor and the drafts on the viewer's own Claude; downloads saves the tailored resume. -->
 <title>{{TRACKER_NAME}}</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
@@ -84,7 +84,7 @@ input[type=search]{flex:1 1 160px;max-width:300px}
 .about p{margin:7px 0 0;color:var(--fg);line-height:1.5;overflow-wrap:anywhere;max-height:15em;overflow:auto}
 .about .cut{color:var(--faint);font-size:12px;margin-top:5px}
 .reason{font-size:12px;font-weight:600}
-.reason.call{color:var(--warn)} .reason.site,.reason.reach{color:var(--accent)} .reason.queued,.reason.ready{color:var(--good)}
+.reason.call{color:var(--warn)} .reason.site,.reason.reach{color:var(--accent)} .reason.queued,.reason.ready{color:var(--good)} .reason.old{color:var(--muted)}
 .contact{background:var(--sunk);border-radius:8px;padding:9px 11px;display:flex;flex-direction:column;gap:5px;font-size:13px}
 .contact .who{font-weight:600}
 .contact .who small{font-weight:400;color:var(--muted);display:block}
@@ -143,7 +143,7 @@ tr.detail td{background:var(--sunk);padding:14px 16px}
 .s-Applied{background:var(--good-soft);color:var(--good)} .s-Applied::before{content:"✓"}
 .s-Review{background:var(--warn-soft);color:var(--warn)} .s-Review::before{content:"!"}
 .s-Queued,.s-New{background:var(--accent-soft);color:var(--accent)} .s-Queued::before{content:"→"} .s-New::before{content:"+"}
-.s-Skipped,.s-Declined{background:var(--idle-soft);color:var(--idle)} .s-Skipped::before{content:"–"} .s-Declined::before{content:"×"}
+.s-Skipped,.s-Declined,.s-Archived{background:var(--idle-soft);color:var(--idle)} .s-Skipped::before{content:"–"} .s-Declined::before{content:"×"}
 .f-High{color:var(--good);font-weight:600} .f-Medium{color:var(--warn);font-weight:600} .f-Stretch{color:var(--accent);font-weight:600} .f-Low{color:var(--bad);font-weight:600}
 select.stage{font-size:12.5px;padding:4px 6px}
 .runs{display:flex;flex-direction:column;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden}
@@ -300,6 +300,11 @@ td .tlink{color:var(--accent)}
       if (scope === "latest") { const h = hoursOld(j, now); return h !== null ? h <= 24 : !!j.foundAt && now - new Date(j.foundAt + "T23:59:59").getTime() <= 864e5; }
       return true;
     };
+    // A job nobody acted on for 14 days leaves Needs you. Worked out here from its dates, so no row is rewritten and it can be restored.
+    const ARCHIVE_DAYS = 14;
+    const idleDays = (j, now) => { const d = [j.foundAt, j.restoredAt, j.contactedAt, j.tailoredAt].filter(Boolean).map(x => String(x).slice(0, 10)).sort().pop();
+      const t = d ? new Date(d + "T00:00:00Z").getTime() : NaN; return isNaN(t) ? 0 : Math.floor((now - t) / 864e5); };
+    const archived = (j, now) => (j.status === "Review" || j.status === "New") && idleDays(j, now) > ARCHIVE_DAYS;
     const money = t => [...String(t || "").replace(/,/g, "").matchAll(/\$\s*(\d+(?:\.\d+)?)\s*(k)?/gi)].map(m => +m[1] * (m[2] ? 1000 : 1));
     const unitOf = v => v < 400 ? "hr" : "yr";
     // A pay range for a job that lists none, from the middle half of listed pay on similar jobs (same unit, same kind of job). Needs 3.
@@ -360,7 +365,7 @@ td .tlink{color:var(--accent)}
       if (sc.pending) return "Change saved. It takes effect at the next scheduled run." + when;
       return "On: every " + sc.everyHours + " hours, saving jobs for you to review. Nothing is applied automatically." + when;
     };
-    return { TECH, RULES, guard, tailorPrompt, hasTerm, inScope, latestRun, payEstimate, followDue, recruiters, who, mails, offerValue, scheduleStatus };
+    return { TECH, RULES, guard, tailorPrompt, hasTerm, inScope, ARCHIVE_DAYS, idleDays, archived, latestRun, payEstimate, followDue, recruiters, who, mails, offerValue, scheduleStatus };
   })();
   /*logic:end*/
   const STAGES = ["", "Screening", "Interview", "Offer", "Rejected", "Withdrawn", "No response"];
@@ -369,7 +374,7 @@ td .tlink{color:var(--accent)}
   const KIND = { ready: "Ready to apply", contact: "Reach out", "company-site": "Company site", "needs-call": "Your call" };
 
   let JOBS = [], RUNS = [], SCHED = null, RESUME = "", SAMPLE = null, DL = null, UID = null, db = null, canWrite = true, loaded = false, online = false;
-  const S = { view: "overview", days: 0, q: "", kind: "", applied: "", status: "", fit: "", work: "", source: "", category: "", sortKey: "updatedAt", sortDir: -1, open: "", etype: "",
+  const S = { view: "overview", days: 0, q: "", kind: "", applied: "", status: "open", fit: "", work: "", source: "", category: "", sortKey: "updatedAt", sortDir: -1, open: "", etype: "",
     spons: "", via: "", posted: "", easy: "", nsort: "fit", scope: "", payu: "" };
   const FKEYS = ["fit", "work", "source", "spons", "via", "posted", "easy", "nsort", "scope", "payu"];  // filters kept between visits
   const pending = new Set();
@@ -393,9 +398,12 @@ td .tlink{color:var(--accent)}
   const matchT = j => !S.etype || etypes(j).has(S.etype);
   const inScope = j => L.inScope(j, S.scope, L.latestRun(RUNS), Date.now());
   const base = () => JOBS.filter(j => matchQ(j) && matchT(j) && inRange(j.foundAt || j.updatedAt) && inScope(j));
-  const needs = () => base().filter(j => j.status === "Review" || j.status === "Queued");
+  const isOld = j => L.archived(j, Date.now()), stOf = j => isOld(j) ? "Archived" : j.status;
+  const ACTIVE = ["Applied", "Review", "Queued", "New"], inStatus = j => !S.status || (S.status === "open" ? ACTIVE.includes(stOf(j)) : stOf(j) === S.status);
+  const needs = () => base().filter(j => ["Review", "Queued"].includes(stOf(j)));
+  const oldJobs = () => base().filter(isOld);
   const appliedList = () => JOBS.filter(j => j.status === "Applied" && matchQ(j) && matchT(j) && inRange(j.appliedAt || j.updatedAt));
-  const isReady = j => j.status === "Review" && j.reviewReason === "ready";
+  const isReady = j => stOf(j) === "Review" && j.reviewReason === "ready";
   const followDue = j => L.followDue(j, today(), 7);
   // The filter bar shared by Needs you and All jobs (fit, workplace, source, sponsorship, route, posting age, Easy Apply).
   const hoursOld = j => { const t = new Date(j.postedAt || "").getTime(); return isNaN(t) ? null : (Date.now() - t) / 36e5; };
@@ -429,9 +437,10 @@ td .tlink{color:var(--accent)}
     queue: j => save(j.id, { status: "Queued" }, "Queued. Claude applies on the next run."),
     // Every "Ready to apply" job at once, for a search-and-save run the user is happy with.
     queueAll: async () => { const js = JOBS.filter(isReady); for (const j of js) await save(j.id, { status: "Queued" }, `Queued ${js.length} for Claude.`); },
-    unqueue: j => save(j.id, { status: "Review" }, "Moved back to Needs you."),
+    unqueue: j => save(j.id, { status: "Review", restoredAt: today() }, "Moved back to Needs you."),
     decline: j => save(j.id, { status: "Declined" }, "Dismissed. It won't come back."),
-    revive: j => save(j.id, { status: "Review", reviewReason: j.reviewReason || "needs-call" }, "Moved to Needs you."),
+    revive: j => save(j.id, { status: "Review", reviewReason: j.reviewReason || "needs-call", restoredAt: today() }, "Moved to Needs you."),
+    restore: j => save(j.id, { restoredAt: today() }, "Restored to Needs you for 14 more days."),
     stage: (j, v) => save(j.id, { stage: v }, v ? "Stage set to " + v + "." : "Stage cleared."),
     tailor: j => tailorFlow(j), draftFollow: j => draftFlow("follow", j), draftRecruiter: j => draftFlow("recruiter", j), prep: j => draftFlow("prep", j),
   };
@@ -476,6 +485,7 @@ td .tlink{color:var(--accent)}
   }
   function actions(j) {
     const d = dis(j), id = esc(j.id), b = (a, label, cls = "") => `<button class="btn ${cls}" type="button" data-a="${a}" data-id="${id}" ${d}>${label}</button>`;
+    if (isOld(j)) return b("restore", "Restore", "primary") + (j.reviewReason === "contact" ? "" : b("applied", "I applied")) + b("decline", "Not interested", "quiet");
     if (j.status === "Queued") return b("unqueue", "Undo", "quiet");
     if (j.status === "Review" && j.reviewReason === "contact") return b("reached", "I reached out", "primary") + b("decline", "Not interested", "quiet");
     if (isReady(j)) return b("queue", "Let Claude apply", "primary") + b("applied", "I applied") + b("decline", "Not interested", "quiet");
@@ -495,6 +505,7 @@ td .tlink{color:var(--accent)}
     : ["Review", "New", "Queued"].includes(j.status) ? aiBtn("tailor", "Resume tailor", j) : "";
   function card(j) {
     const r = j.status === "Queued" ? `<span class="reason queued">→ Queued: Claude applies on the next run</span>`
+      : isOld(j) ? `<span class="reason old">Archived: no action for ${L.idleDays(j, Date.now())} days. Check it is still open</span>`
       : j.reviewReason === "ready" ? `<span class="reason ready">✓ Ready to apply: passed every check</span>`
       : j.reviewReason === "contact" ? `<span class="reason reach">✉ Reach out: apply by email, phone or message</span>`
       : j.reviewReason === "needs-call" ? `<span class="reason call">! Your call</span>`
@@ -515,7 +526,7 @@ td .tlink{color:var(--accent)}
 
   // ---------------------------------------------------------------- views
   function overview() {
-    const all = base(), ap = appliedList(), nd = needs();
+    const all = base(), ap = appliedList(), nd = needs(), old = oldJobs();
     const n = s => all.filter(j => j.status === s).length;
     const tile = (v, label, sub, go, cls = "") => `<button class="stat ${cls}" type="button" data-go='${esc(JSON.stringify(go))}'><span>${label}</span><b>${loaded ? v : "–"}</b><span>${sub}</span><span class="go">Open →</span></button>`;
     const reach = nd.filter(j => j.reviewReason === "contact" && j.status === "Review").length, ready = nd.filter(isReady).length;
@@ -526,6 +537,7 @@ td .tlink{color:var(--accent)}
       tile(reach, "Reach out", "recruiter posts with contacts", { view: "needs-you", kind: "contact" }),
       tile(ap.filter(j => LIVE.includes(j.stage)).length, "In process", "screening, interview or offer", { view: "applied", applied: "live" }),
       tile(ap.filter(followDue).length, "Follow-ups due", "applied 7+ days ago, no reply", { view: "applied", applied: "due" }),
+      tile(old.length, "Archived", "no action for 14 days; restore any", { view: "needs-you", kind: "Archived" }),
       tile(all.length, "Reviewed", `${n("Skipped")} skipped`, { view: "all", status: "" }),
     ].join("");
     const rc = {};
@@ -534,10 +546,10 @@ td .tlink{color:var(--accent)}
     all.forEach(j => { const s = srcName(j); src[s] = (src[s] || 0) + 1; });
     const days = [...Array(14)].map((_, i) => { const d = new Date(); d.setDate(d.getDate() - 13 + i); return iso(d); });
     const allAp = JOBS.filter(j => j.status === "Applied"), per = days.map(d => allAp.filter(j => j.appliedAt === d).length), max = Math.max(1, ...per);
-    const qualified = all.filter(j => ["Applied", "Review", "Queued", "New"].includes(j.status)).length;
+    const qualified = all.filter(j => ACTIVE.includes(j.status)).length;
     return `${runLive()}<section class="stats" aria-label="Summary">${tiles}</section>
     <section><div class="sec-head" style="margin-top:8px"><h2>Pipeline</h2><p>Click any bar to open that list.</p></div><div class="grid2">
-      <div class="panel"><h3>From reviewed to offer</h3>${bars([["Reviewed", all.length, { view: "all", status: "" }], ["Worth applying", qualified, { view: "all", status: "open" }], ["Applied", ap.length, { view: "applied", applied: "" }],
+      <div class="panel"><h3>From reviewed to offer</h3>${bars([["Reviewed", all.length, { view: "all", status: "" }], ["Worth applying", qualified, { view: "all", status: "" }], ["Applied", ap.length, { view: "applied", applied: "" }],
         ["Responded", ap.filter(j => RESPONDED.includes(j.stage)).length, { view: "applied", applied: "responded" }], ["Interviewing", ap.filter(j => ["Interview", "Offer"].includes(j.stage)).length, { view: "applied", applied: "live" }], ["Offers", ap.filter(j => j.stage === "Offer").length, { view: "applied", applied: "live" }]], all.length)}</div>
       <div class="panel"><h3>Why jobs were skipped</h3>${Object.keys(rc).length ? bars(Object.entries(rc).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, v, { view: "all", status: "Skipped", category: k }]), n("Skipped")) : `<p class="note">No skipped jobs in this range.</p>`}<button class="linkbtn" type="button" data-go='{"view":"what-if"}'>See what widening your criteria would bring back →</button></div>
       <div class="panel"><h3>Applications per day, last 14 days</h3><div class="cols">${per.map((v, i) => `<div class="col" title="${days[i]}: ${v}">${v ? `<span class="v">${v}</span>` : ""}<span class="stick" style="height:${(v / max * 100).toFixed(1)}%;${v ? "" : "background:transparent"}"></span></div>`).join("")}</div>
@@ -573,8 +585,9 @@ td .tlink{color:var(--accent)}
   function filterBar(withSort) {
     const srcs = [...new Set(JOBS.map(srcName))].sort();
     const sc = (v, label, n) => `<button type="button" data-set="scope" data-val="${v}" aria-pressed="${S.scope === v}">${label}<span class="n">${n}</span></button>`;
-    const run = L.latestRun(RUNS), cnt = v => JOBS.filter(j => L.inScope(j, v, run, Date.now())).length;
-    return `<div class="chips"><span class="seg" role="group" aria-label="Which jobs">${sc("", "All", JOBS.length)}${sc("run", "Last run", run ? cnt("run") : 0)}${sc("latest", "Latest 24h", cnt("latest"))}</span></div>
+    const pool = JOBS.filter(j => S.view !== "needs-you" ? inStatus(j) : S.kind === "Archived" ? isOld(j) : ["Review", "Queued"].includes(stOf(j)));
+    const run = L.latestRun(RUNS), cnt = v => pool.filter(j => L.inScope(j, v, run, Date.now())).length;
+    return `<div class="chips"><span class="seg" role="group" aria-label="Which jobs">${sc("", "All", pool.length)}${sc("run", "Last run", run ? cnt("run") : 0)}${sc("latest", "Latest 24h", cnt("latest"))}</span></div>
     <div class="chips fbar">${sel("fit", "Any fit", ["High", "Medium", "Stretch", "Low"])}${sel("work", "Remote, hybrid, on-site", ["Remote", "Hybrid", "On-site"])}${sel("source", "All sources", srcs)}
       ${sel("spons", "Any sponsorship", [["Verified", "Sponsorship verified"], ["Needs Confirmation", "Sponsorship unknown"], ["Excluded", "No sponsorship"]])}
       ${sel("via", "Found by any route", [["apify", "Found through Apify"], ["browser", "Found in the browser"]])}
@@ -587,14 +600,16 @@ td .tlink{color:var(--accent)}
 
   function needsView() {
     const nd = needs().filter(matchF), c = k => nd.filter(j => k === "Queued" ? j.status === "Queued" : j.status === "Review" && j.reviewReason === k).length;
-    const list = nd.filter(j => !S.kind || (S.kind === "Queued" ? j.status === "Queued" : j.status === "Review" && j.reviewReason === S.kind))
-      .sort((a, b) => (a.status === "Queued") - (b.status === "Queued") || (S.scope === "latest" ? NSORT.posted : NSORT[S.nsort] || NSORT.fit)(a, b));
+    const old = oldJobs().filter(matchF), arch = S.kind === "Archived", strongOld = old.filter(j => (j.score || 0) >= 80).length;
+    const list = (arch ? old : nd).filter(j => arch || !S.kind || (S.kind === "Queued" ? j.status === "Queued" : j.status === "Review" && j.reviewReason === S.kind))
+      .sort((a, b) => (a.status === "Queued") - (b.status === "Queued") || (S.scope === "latest" ? NSORT.posted : arch && (!S.nsort || S.nsort === "fit") ? NSORT.score : NSORT[S.nsort] || NSORT.fit)(a, b));
     const rd = c("ready");
     return `<div class="sec-head"><h2>Needs you</h2><p>Open <b>About this job</b> to read the posting here, then <b>Open to apply</b> and press <b>I applied</b>, or <b>Let Claude apply</b> to queue it for the next apply run (that needs Claude's browser). <b>Reach out</b> jobs are recruiter posts: copy the contact and email or call them yourself, then press <b>I reached out</b>.</p></div>
       ${filterBar(true)}
-      ${chips("kind", [["", "All", nd.length], ...(rd ? [["ready", "Ready to apply", rd]] : []), ["contact", "Reach out", c("contact")], ["company-site", "Company site", c("company-site")], ["needs-call", "Your call", c("needs-call")], ["Queued", "Queued for Claude", c("Queued")]])}
+      ${chips("kind", [["", "All", nd.length], ...(rd ? [["ready", "Ready to apply", rd]] : []), ["contact", "Reach out", c("contact")], ["company-site", "Company site", c("company-site")], ["needs-call", "Your call", c("needs-call")], ["Queued", "Queued for Claude", c("Queued")], ["Archived", "Archived", old.length]])}
+      ${arch && old.length ? `<p class="small">No action for ${L.ARCHIVE_DAYS} days, so they left the list. Nothing is deleted: <b>Restore</b> brings one back for ${L.ARCHIVE_DAYS} more days.${strongOld ? ` ${strongOld} scored 80 or more; best matches come first.` : ""}</p>` : ""}
       ${rd && (!S.kind || S.kind === "ready") ? `<div class="chips"><button class="btn primary" type="button" data-a="queueAll" ${canWrite && !pending.size ? "" : "disabled"}>Let Claude apply to all ${rd} ready jobs</button></div>` : ""}
-      ${!loaded ? emptyBox("Loading…") : list.length ? `<div class="queue">${list.map(card).join("")}</div>` : emptyBox(activeF() ? "No jobs match these filters. Clear them to see everything." : nd.length ? "Nothing in this group." : "Nothing waiting on you. Company-site jobs, recruiter posts and judgment calls appear here after each run.")}`;
+      ${!loaded ? emptyBox("Loading…") : list.length ? `<div class="queue">${list.map(card).join("")}</div>` : emptyBox(activeF() ? "No jobs match these filters. Clear them to see everything." : arch ? "Nothing archived. Jobs move here after 14 days without action." : nd.length ? "Nothing in this group." : "Nothing waiting on you. Company-site jobs, recruiter posts and judgment calls appear here after each run.")}`;
   }
 
   function appliedView() {
@@ -618,16 +633,16 @@ td .tlink{color:var(--accent)}
 
   const COLS = [["company", "Company"], ["role", "Role"], ["contactName", "Contact"], ["where", "Location"], ["type", "Type"], ["pay", "Pay"], ["fit", "Fit"], ["status", "Status"], ["foundAt", "Found"]];
   function allView() {
-    const all = base(), n = s => all.filter(j => j.status === s).length, open = j => ["Applied", "Review", "Queued", "New"].includes(j.status);
-    let rows = all.filter(j => (!S.status || (S.status === "open" ? open(j) : j.status === S.status)) && matchF(j) && (!S.category || j.category === S.category));
+    const all = base(), n = s => all.filter(j => stOf(j) === s).length;
+    let rows = all.filter(j => inStatus(j) && matchF(j) && (!S.category || j.category === S.category));
     rows = rows.slice().sort((a, b) => String(a[S.sortKey] ?? "").localeCompare(String(b[S.sortKey] ?? "")) * S.sortDir);
     return `<div class="sec-head"><h2>All jobs</h2><span class="small">${loaded ? `${rows.length} of ${JOBS.length}` : ""} · click a row for details</span></div>
-      ${chips("status", [["", "All", all.length], ["Applied", "Applied", n("Applied")], ["Review", "Needs you", n("Review")], ["Queued", "Queued", n("Queued")], ["New", "New", n("New")], ["Skipped", "Skipped", n("Skipped")], ["Declined", "Dismissed", n("Declined")]])}
+      ${chips("status", [["open", "Active", all.filter(j => ACTIVE.includes(stOf(j))).length], ["", "Everything", all.length], ["Applied", "Applied", n("Applied")], ["Review", "Needs you", n("Review")], ["Queued", "Queued", n("Queued")], ["New", "New", n("New")], ["Archived", "Archived", n("Archived")], ["Skipped", "Skipped", n("Skipped")], ["Declined", "Dismissed", n("Declined")]])}
       ${filterBar(false)}${S.category ? `<div class="chips"><button class="chip" type="button" data-set="category" data-val="" aria-pressed="true">Skip reason: ${esc(S.category)} ×</button></div>` : ""}
       ${!loaded ? emptyBox("Loading…") : rows.length ? `<div class="tablebox"><table><thead><tr>${COLS.map(([k, l]) => `<th><button type="button" data-sort="${k}">${l}</button></th>`).join("")}</tr></thead><tbody>${rows.map(j => `
         <tr class="row" data-open="${esc(j.id)}" tabindex="0"><td class="c"><b>${esc(j.company)}</b>${j.vendor && !/^(none|not stated)/i.test(j.vendor) ? `<small>via ${esc(j.vendor)}</small>` : ""}</td>
         <td>${titleLink(j)}<br><small>${esc(srcName(j))}</small></td><td class="contactcell">${contactCell(j)}</td><td>${esc(j.where)}</td><td>${esc(j.type)}</td><td class="mono">${esc(j.pay)}</td>
-        <td>${j.fit ? `<span class="f-${esc(j.fit)}">${esc(j.fit)}</span>` : ""}</td><td>${pill(j.status)}${j.status === "Skipped" && j.category ? `<br><small>${esc(j.category)}</small>` : ""}${j.status === "Review" ? `<br><small>${esc(KIND[j.reviewReason] || "")}</small>` : ""}</td>
+        <td>${j.fit ? `<span class="f-${esc(j.fit)}">${esc(j.fit)}</span>` : ""}</td><td>${pill(stOf(j))}${j.status === "Skipped" && j.category ? `<br><small>${esc(j.category)}</small>` : ""}${j.status === "Review" ? `<br><small>${esc(KIND[j.reviewReason] || "")}</small>` : ""}</td>
         <td class="mono">${esc(j.foundAt || j.updatedAt || "")}</td></tr>${S.open === j.id ? detail(j, COLS.length) : ""}`).join("")}</tbody></table></div>` : emptyBox("No jobs match these filters.")}`;
   }
 
@@ -842,12 +857,12 @@ td .tlink{color:var(--accent)}
   document.addEventListener("change", e => { const t = e.target; if (t.dataset && t.dataset.offer !== undefined && t.dataset.k === "kind") { OFFERS[+t.dataset.offer].kind = t.value; render(); } });
 
   function render() {
-    const nd = needs().filter(j => j.status === "Review").length, counts = { "needs-you": nd, applied: appliedList().length, all: base().length };
+    const nd = needs().filter(j => j.status === "Review").length, counts = { "needs-you": nd, applied: appliedList().length, all: base().filter(j => ACTIVE.includes(stOf(j))).length };
     $("tabs").innerHTML = VIEWS.filter(([v]) => v !== "offers" || offerJobs().length || S.view === "offers").map(([v, l]) => `<button class="tab" type="button" data-view="${v}" ${S.view === v ? 'aria-current="page"' : ""}>${l}${v in counts && loaded ? `<span class="n ${v === "needs-you" && nd ? "attn" : ""}">${counts[v]}</span>` : ""}</button>`).join("");
     const keep = document.activeElement && document.activeElement.id === "q";
     $("view").innerHTML = { overview, "needs-you": needsView, applied: appliedView, all: allView, recruiters: recruitersView, offers: offersView, "what-if": whatIfView }[S.view]();
     if (S.view === "what-if") whatIf();
-    if (online) { const r = liveRun(), at = r && !stale(r) && r.steps.find(s => s.state === "doing"); setLive(true, `Live · ${JOBS.length} jobs` + (r && !stale(r) ? ` · run in progress${at ? ": " + at.label : ""}` : "")); }
+    if (online) { const r = liveRun(), at = r && !stale(r) && r.steps.find(s => s.state === "doing"); setLive(true, `Live · ${JOBS.filter(j => ACTIVE.includes(stOf(j))).length} active jobs` + (r && !stale(r) ? ` · run in progress${at ? ": " + at.label : ""}` : "")); }
     $("time").value = String(S.days);
     $("etype").value = S.etype;
     if (keep) $("q").focus();

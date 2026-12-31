@@ -1,5 +1,7 @@
 # job-search-skills
 
+**New in 4.5:** jobs you haven't acted on for 14 days move to an Archived list, so the dashboard shows only what is current. Nothing is deleted, and one tap restores a job.
+
 **New in 4.2:** ask "what's working?" and the tracker shows your interview rate by site, match score and job type, and the missing skills that keep costing you.
 
 **4.0:** installs update only from tagged releases, and an optional [Firecrawl](https://firecrawl.dev) connection checks that employer-site postings are still open and reads company job boards (never LinkedIn, Indeed or Dice). See CHANGELOG.md.
